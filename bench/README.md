@@ -350,3 +350,42 @@ compared outside the timed intervals. The benchmark excludes model decoding.
 
 Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
 `PROVENANCE: power=AC Power load=4.33 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Short Turso suffixes
+
+[Shortcut run](turso_short.txt) · [Baseline rerun](turso_short_baseline.txt) · [Harness](../examples/backend_compare.rs)
+
+```sh
+cargo run --locked --release --features disk,turso-short --example backend_compare
+cargo run --locked --release --features disk,turso-refresh --example backend_compare
+```
+
+Same [live backend protocol](#live-backend-comparison). Each executable
+interleaves RAM, SQLite and Turso over 12 measured rounds. The two binaries
+ran separately. Compare RAM with Turso within each run for paired evidence.
+
+| Run and path | Initial load | Small update | 4,096 reads | Update + reads |
+| --- | ---: | ---: | ---: | ---: |
+| Shortcut run, RAM | 0.996 ms | 337.6 µs | 176.8 µs | 529.0 µs |
+| Shortcut run, Turso | 51.186 ms | 427.6 µs | 62.5 µs | 495.1 µs |
+| Baseline rerun, RAM | 1.013 ms | 336.8 µs | 175.8 µs | 517.3 µs |
+| Baseline rerun, Turso | 50.895 ms | 401.8 µs | 328.5 µs | 737.4 µs |
+
+The shortcut beat RAM in 12/12 read batches and 8/12 update-plus-read
+rounds. RAM won all 12 initial loads and all 12 isolated updates. The
+library default stays in memory. These reads use immutable snapshots,
+with no database queries or model generation in the read interval.
+
+The synthetic document has a distinct final token at each position.
+This favors the shortcut. Each eligible shard stores up to 128 slots
+of 36 bytes, at most 1.125 MiB of slot payload across 256 shards per
+generation. Unchanged shards remain shared. Each slot compares up to
+three exact IDs and points into the existing score buffer. Incompatible
+histories in one slot use the hash index, as do shards with any stored
+key longer than three tokens. High ambiguity can erase the gain.
+
+Apple M3 Max, 16 cores, no heavy contenders, 2 GiB swap capacity.
+Shortcut run, 31 of 64 GiB free.
+`PROVENANCE: power=AC Power load=5.88 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+Baseline rerun, 30 of 64 GiB free.
+`PROVENANCE: power=AC Power load=5.91 swap=476.19M canary=skipped powermode=2(high) ane=ok`

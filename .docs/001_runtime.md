@@ -54,3 +54,11 @@ Commit `2b77152` resolves issue 006. The [live comparison](../bench/README.md#li
 keeps the in-memory default and selects Turso refresh as the recommended
 path for new persistent stores with a single writer and a RAM-resident index.
 The SQLite API and on-disk compatibility remain unchanged.
+
+## Short suffix lookup
+
+Commit `7bdb251` resolves issue 007. The opt-in `turso-short` index
+reuses correction slices and falls back to exact hashing for ambiguous
+slots. The [measurements](../bench/README.md#short-turso-suffixes) support
+read-heavy use on short, low-ambiguity histories. The initial load and
+isolated update results favor keeping the RAM default.
