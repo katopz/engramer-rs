@@ -81,6 +81,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
+| `compact-short` modifier | Combine with `ram-short` or `turso-short` to reduce eligible packed slots from 16 to 12 bytes. |
 | `ram-short` feature | Prepare a short suffix index on a frozen RAM snapshot without adding dependencies. |
 | `turso-short` feature | Choose direct or packed short suffix lookup per refreshed shard. Includes `turso-refresh`. |
 | `turso-refresh` feature | Reuse immutable shards across updates from one Turso writer. Includes `turso`. |
@@ -135,6 +136,13 @@ On [held-out MultiWOZ dialogues](bench/README.md#held-out-dialogue),
 reversed every result. Each read batch contains 4,096 lookups.
 
 ![Dialogue latency for RAM and Turso short](bench/dialogue.svg)
+
+For memory-constrained readers, use `--features ram-short,compact-short`
+or `--features turso-short,compact-short`. Call `memory.short_index_bytes()`
+to inspect the slot payload. The [compact comparison](bench/README.md#compact-offsets)
+measured 25% less slot storage and 4–14% higher warmed read latency on the RAM
+fixtures. Keep wide offsets for speed. Tables with more than 65,535
+corrections retain wide offsets automatically.
 
 ## Runtime integration
 

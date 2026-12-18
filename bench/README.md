@@ -641,3 +641,51 @@ and ORed with one. The stride increased median warmed lookup time in
 each group. The shipped implementation keeps linear probing. See
 [probe timings](ram_stride.txt), with the same machine and memory state.
 `PROVENANCE: power=AC Power load=3.46 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Compact offsets
+
+[Slot byte counts](compact_bytes.txt) · [Raw timing pairs](compact_short.txt) · [Harness](../examples/ram_short.rs)
+
+The optional `compact-short` modifier stores both ends of a correction
+range as 16-bit integers when the exclusive end fits. Each packed slot
+keeps its full 64-bit key. Direct histories are unchanged. The choice is
+per table, including each Turso shard. A table with 65,536 or more
+corrections still uses 32-bit offsets. The worst-case limit remains 4 MiB.
+
+All eight RAM fixtures used 16,384 slots. Their payload fell from
+262,144 to 196,608 bytes. The counter excludes the original index,
+correction values, allocation overhead and table headers. It counts
+shared shards once per snapshot. Adding counts across snapshots can
+double-count shared storage.
+
+| Workload | Wide warmed µs | Compact warmed µs | Wide first use µs | Compact first use µs |
+|---|---:|---:|---:|---:|
+| Documentation | 105.3 | 109.4 | 206.0 | 206.0 |
+| Rust | 74.4 | 84.9 | 126.7 | 137.7 |
+| Plain dialogue | 85.6 | 92.9 | 146.8 | 153.8 |
+| Labeled dialogue | 70.8 | 79.8 | 124.0 | 133.8 |
+
+Each batch has 4,096 queries.
+First use includes preparation. Results are medians of 64 pairs per
+technical fixture and 192 per dialogue category per executable.
+The two executables ran separately, so comparisons across builds are
+descriptive. Only the RAM path was timed. Turso uses the same offset
+selection and has separate correctness tests.
+
+Use the fixtures from [first use](#first-use-of-the-ram-index) and run
+each binary on a quiet machine. The label `trial` denotes compact offsets.
+
+```sh
+cargo build --release --locked --example ram_short --features ram-short,tensors
+cp target/release/examples/ram_short "$work/wide"
+cargo build --release --locked --example ram_short --features ram-short,tensors,compact-short
+cp target/release/examples/ram_short "$work/trial"
+for arm in wide trial trial wide; do
+  for fixture in docs rust plain0 roles0 roles1 plain1 plain2 roles2; do
+    "$work/$arm" "$work/$fixture.json"
+  done
+done
+```
+
+Apple M3 Max, 16 cores, 33 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=4.19 swap=476.19M canary=skipped powermode=2(high) ane=ok`

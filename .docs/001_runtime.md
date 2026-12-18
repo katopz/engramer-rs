@@ -87,3 +87,11 @@ did not recover its construction cost. The Cargo default remains unchanged.
 ## RAM index construction
 
 Commit `261dcd7` closes issue 011. Both index builders validate widths during insertion. The [first-use comparison](../bench/README.md#first-use-of-the-ram-index) retains explicit preparation and linear probing.
+
+## Compact short-index offsets
+
+Commit `59da9f8` closes issue 012. The [comparison](../bench/README.md#compact-offsets)
+keeps compact offsets opt-in. Exact range tests cover 65,535, 65,536 and
+65,537 corrections. The counter uses typed slice references. The automatic
+dereference rewrite that miscounted boxed slices was corrected in
+riir-refine `266a8d37`.
