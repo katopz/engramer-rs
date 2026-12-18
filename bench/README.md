@@ -31,9 +31,64 @@ returned entries, and every query's candidate IDs and weights (absolute
 tolerance 1e-6 after Rust's decimal formatting). Raw samples are seconds.
 No encoder, tokenization, generation or GPU work enters either timer.
 
-Measured on Apple M3 Max with 37 of 64 GB free, no heavy contenders at
-launch, CPU load 18%. Commit limit unavailable.
+Measured on Apple M3 Max with 33 of 64 GB free, no heavy contenders at
+launch, CPU utilization 19%. Commit limit unavailable.
 
 ```text
-PROVENANCE: power=AC Power load=3.03 swap=500.19M canary=skipped powermode=2(high) ane=ok
+PROVENANCE: power=AC Power load=3.22 swap=500.19M canary=skipped powermode=2(high) ane=ok
+```
+
+Rust used four fit workers on this fixture, one per suffix length, and one lookup thread. Python used the single-thread settings above.
+
+## Rust optimization
+
+[Raw measurements](fit_ab.json) compare four cumulative builds on the same inputs in nine rotated rounds following one warmup per build. The timers exclude exact output. Every invocation emits decimal f32 bit patterns for 32,768 queries and all 127,488 training suffix occurrences. The driver rejects a difference in the byte stream, counts or row cardinality. The [gate](https://github.com/katopz/engramer-rs/blob/fbec897/.issues/002_fit.md) required at least 5% lower median fit time and at most 5% lookup regression with exact parity.
+
+| Build | Fit ms | Lookup ms |
+|---|---:|---:|
+| a433268 | 35.60 | 2.44 |
+| Inline singletons, shared weight and scratch reuse | 16.88 | 1.81 |
+| Compact serial, including owned key transfer and capacity reservation | 12.21 | 1.23 |
+| Compact parallel, four workers | 3.21 | 1.24 |
+
+The default beat the baseline in every round on both timers. Compact serial and parallel lookup were close. The parallel speedup includes splitting the index by suffix order, so it cannot be attributed solely to threads. The thresholds limit thread creation and are engineering choices. The fixture contains 103,960 single-target contexts among 108,365 total. Other corpus distributions can yield different results. Claude independently reviewed the promotion and agreed.
+
+Reproduce the baseline, serial and default comparison from the repository root. The singletons-only row was an intermediate experiment. The baseline uses its original library with the same instrument as the current builds.
+
+```sh
+set -eu
+work=$(mktemp -d)
+git archive a433268 | tar -x -C "$work"
+cp examples/measure.rs "$work/examples/"
+cargo build --release --example measure --manifest-path "$work/Cargo.toml" --target-dir "$work/base"
+cargo build --release --example measure --no-default-features --target-dir "$work/serial"
+cargo build --release --example measure --target-dir "$work/current"
+uv run --no-project python bench/fit_ab.py base="$work/base/release/examples/measure" compact="$work/serial/release/examples/measure" parallel="$work/current/release/examples/measure"
+```
+
+Apple M3 Max, 34 of 64 GB free, CPU 22%, no heavy contenders reported, commit limit unavailable. The earlier run with a busy editor was discarded.
+
+```text
+PROVENANCE: power=AC Power load=3.39 swap=500.19M canary=skipped powermode=2(high) ane=ok
+```
+
+## SIMD decision
+
+`cargo run --release --example simd_probe` compares explicit AArch64 NEON with ordinary optimized Rust. Both retain the same scalar reduction order. Each ratio is the median of 15 alternating pairs after warmup. Above one favors explicit NEON.
+
+| Elements | Normalized dot | Clamped mass |
+|---:|---:|---:|
+| 8 | 1.346 | 1.819 |
+| 32 | 1.016 | 1.661 |
+| 384 | 0.979 | 0.919 |
+| 385 | 0.992 | 0.915 |
+| 768 | 0.983 | 0.820 |
+| 1537 | 0.989 | 0.776 |
+
+Explicit NEON lost at every tested size from 384 upward. The fit fixture never entered the fallback bisection that uses the clamped mass loop. The short-vector wins therefore establish no gain for this workload. The probe stays isolated from the library. AVX2 remains unverified.
+
+Apple M3 Max, 34 of 64 GB free, CPU 25%, no heavy contenders reported, commit limit unavailable.
+
+```text
+PROVENANCE: power=AC Power load=4.09 swap=500.19M canary=skipped powermode=2(high) ane=warm
 ```

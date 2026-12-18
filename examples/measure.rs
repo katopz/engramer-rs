@@ -6,6 +6,17 @@ use std::{
 };
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--mode") {
+        let workers = if cfg!(feature = "parallel-fit")
+            && std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4)
+        {
+            4
+        } else {
+            1
+        };
+        println!("Rust fit workers {workers} · single-thread lookup");
+        return;
+    }
     let data: Vec<Vec<u32>> = io::stdin()
         .lock()
         .lines()
@@ -37,10 +48,27 @@ fn main() {
         total
     )
     .unwrap();
-    for q in queries {
+    let exact = std::env::args().nth(1).as_deref() == Some("--exact");
+    let mut emit = |q: &[u32]| {
         for &(k, v) in memory.lookup(q) {
-            write!(out, "{k}:{v} ").unwrap();
+            if exact {
+                write!(out, "{k}:{} ", v.to_bits()).unwrap();
+            } else {
+                write!(out, "{k}:{v} ").unwrap();
+            }
         }
         writeln!(out).unwrap();
+    };
+    for q in queries {
+        emit(q);
+    }
+    if exact {
+        for doc in docs {
+            for end in 2..doc.len() {
+                for n in 2..=end.min(5) {
+                    emit(&doc[end - n..end]);
+                }
+            }
+        }
     }
 }

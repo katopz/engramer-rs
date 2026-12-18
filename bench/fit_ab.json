@@ -1,0 +1,311 @@
+{
+  "reference": "base",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.2",
+  "fixture_seed": 42,
+  "contexts": 108365,
+  "nnz": 121820,
+  "returned": 24583,
+  "query_rows": 32768,
+  "suffix_occurrences": 127488,
+  "bit_parity": true,
+  "warmup_rounds": 1,
+  "units": [
+    "fit_seconds",
+    "lookup_seconds"
+  ],
+  "order": [
+    [
+      "base",
+      "single",
+      "compact",
+      "parallel"
+    ],
+    [
+      "single",
+      "compact",
+      "parallel",
+      "base"
+    ],
+    [
+      "compact",
+      "parallel",
+      "base",
+      "single"
+    ],
+    [
+      "parallel",
+      "base",
+      "single",
+      "compact"
+    ],
+    [
+      "parallel",
+      "compact",
+      "single",
+      "base"
+    ],
+    [
+      "compact",
+      "single",
+      "base",
+      "parallel"
+    ],
+    [
+      "single",
+      "base",
+      "parallel",
+      "compact"
+    ],
+    [
+      "base",
+      "parallel",
+      "compact",
+      "single"
+    ],
+    [
+      "base",
+      "single",
+      "compact",
+      "parallel"
+    ]
+  ],
+  "rounds": [
+    {
+      "base": [
+        0.035600167,
+        0.002282
+      ],
+      "single": [
+        0.016947709,
+        0.001719583
+      ],
+      "compact": [
+        0.012172459,
+        0.001194041
+      ],
+      "parallel": [
+        0.003208958,
+        0.001069166
+      ]
+    },
+    {
+      "single": [
+        0.016885542,
+        0.001720458
+      ],
+      "compact": [
+        0.012209167,
+        0.001322083
+      ],
+      "parallel": [
+        0.003269292,
+        0.002157375
+      ],
+      "base": [
+        0.037455,
+        0.002525959
+      ]
+    },
+    {
+      "compact": [
+        0.012182667,
+        0.001187667
+      ],
+      "parallel": [
+        0.003610125,
+        0.00132825
+      ],
+      "base": [
+        0.034953,
+        0.002144416
+      ],
+      "single": [
+        0.016846833,
+        0.001913459
+      ]
+    },
+    {
+      "parallel": [
+        0.003339917,
+        0.00145475
+      ],
+      "base": [
+        0.035990292,
+        0.0024265
+      ],
+      "single": [
+        0.016641375,
+        0.002109834
+      ],
+      "compact": [
+        0.012354416,
+        0.001231208
+      ]
+    },
+    {
+      "parallel": [
+        0.003149458,
+        0.00118625
+      ],
+      "compact": [
+        0.01249825,
+        0.001315375
+      ],
+      "single": [
+        0.017535083,
+        0.002191
+      ],
+      "base": [
+        0.035610583,
+        0.002098125
+      ]
+    },
+    {
+      "compact": [
+        0.011914291,
+        0.001206792
+      ],
+      "single": [
+        0.016591917,
+        0.001808084
+      ],
+      "base": [
+        0.034996542,
+        0.002610875
+      ],
+      "parallel": [
+        0.003173584,
+        0.001084625
+      ]
+    },
+    {
+      "single": [
+        0.016946958,
+        0.001853708
+      ],
+      "base": [
+        0.034807792,
+        0.002435458
+      ],
+      "parallel": [
+        0.003211125,
+        0.001958542
+      ],
+      "compact": [
+        0.012370416,
+        0.001217542
+      ]
+    },
+    {
+      "base": [
+        0.036713958,
+        0.002563333
+      ],
+      "parallel": [
+        0.00316625,
+        0.001031458
+      ],
+      "compact": [
+        0.012281291,
+        0.001324167
+      ],
+      "single": [
+        0.01675575,
+        0.001780708
+      ]
+    },
+    {
+      "base": [
+        0.034885958,
+        0.002973667
+      ],
+      "single": [
+        0.0168775,
+        0.001728125
+      ],
+      "compact": [
+        0.012152875,
+        0.001343041
+      ],
+      "parallel": [
+        0.003321208,
+        0.001243417
+      ]
+    }
+  ],
+  "stats": {
+    "base": {
+      "fit": {
+        "median_seconds": 0.035600167,
+        "min_seconds": 0.034807792,
+        "max_seconds": 0.037455,
+        "mad_seconds": 0.000647167000000004,
+        "median_paired_speedup": 1.0,
+        "faster_than_reference_rounds": 0
+      },
+      "lookup": {
+        "median_seconds": 0.002435458,
+        "min_seconds": 0.002098125,
+        "max_seconds": 0.002973667,
+        "mad_seconds": 0.00015345799999999998,
+        "median_paired_speedup": 1.0,
+        "faster_than_reference_rounds": 0
+      }
+    },
+    "single": {
+      "fit": {
+        "median_seconds": 0.0168775,
+        "min_seconds": 0.016591917,
+        "max_seconds": 0.017535083,
+        "mad_seconds": 7.020899999999816e-05,
+        "median_paired_speedup": 2.100588758043934,
+        "faster_than_reference_rounds": 9
+      },
+      "lookup": {
+        "median_seconds": 0.001808084,
+        "min_seconds": 0.001719583,
+        "max_seconds": 0.002191,
+        "mad_seconds": 8.762599999999994e-05,
+        "median_paired_speedup": 1.3270659223776928,
+        "faster_than_reference_rounds": 8
+      }
+    },
+    "compact": {
+      "fit": {
+        "median_seconds": 0.012209167,
+        "min_seconds": 0.011914291,
+        "max_seconds": 0.01249825,
+        "mad_seconds": 7.21239999999998e-05,
+        "median_paired_speedup": 2.9131520259638335,
+        "faster_than_reference_rounds": 9
+      },
+      "lookup": {
+        "median_seconds": 0.001231208,
+        "min_seconds": 0.001187667,
+        "max_seconds": 0.001343041,
+        "mad_seconds": 4.3540999999999806e-05,
+        "median_paired_speedup": 1.935807945674526,
+        "faster_than_reference_rounds": 9
+      }
+    },
+    "parallel": {
+      "fit": {
+        "median_seconds": 0.003211125,
+        "min_seconds": 0.003149458,
+        "max_seconds": 0.003610125,
+        "mad_seconds": 5.816700000000003e-05,
+        "median_paired_speedup": 11.027450982863538,
+        "faster_than_reference_rounds": 9
+      },
+      "lookup": {
+        "median_seconds": 0.001243417,
+        "min_seconds": 0.001031458,
+        "max_seconds": 0.002157375,
+        "mad_seconds": 0.00017425099999999983,
+        "median_paired_speedup": 1.7687038988408852,
+        "faster_than_reference_rounds": 9
+      }
+    }
+  }
+}

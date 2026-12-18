@@ -34,7 +34,7 @@ impl Memory {
             initialize(&tx, self.config, self.len(), self.nnz())?;
             {
                 let mut insert = tx.prepare("INSERT INTO memory VALUES(?,?,?)")?;
-                for (key, row) in &self.rows {
+                for (key, row) in self.rows() {
                     let tokens: Vec<u8> = row.iter().flat_map(|(t, _)| t.to_le_bytes()).collect();
                     let weights: Vec<u8> = row.iter().flat_map(|(_, w)| w.to_le_bytes()).collect();
                     insert.execute(params![encode(key), tokens, weights])?;
@@ -199,7 +199,7 @@ impl OnlineMemory {
             let mut weights = Vec::new();
             for (key, changes) in batch.counts {
                 let blob = encode(&key);
-                for (t, n) in changes {
+                for (t, n) in changes.entries() {
                     add.execute(params![blob, t, n])?;
                 }
                 freq.clear();

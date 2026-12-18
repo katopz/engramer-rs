@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="940" height="336" viewBox="0 0 940 336" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Engramer CPU benchmark">
 <rect width="940" height="336" fill="#0d1117"/>
 <text x="20" y="30" font-size="18" font-weight="600" fill="#f0f6fc">Engramer   /   Sparse suffix memory</text>
-<text x="20" y="54" font-size="13" font-weight="400" fill="#a3afbd">Apple M3 Max · single thread · NumPy 2.4.6 · release Rust · median of 7 interleaved rounds</text>
+<text x="20" y="54" font-size="13" font-weight="400" fill="#a3afbd">Apple M3 Max · NumPy 2.4.6 · Rust fit workers 4 · single-thread lookup · median of 7 rounds</text>
 <text x="20" y="88" font-size="14" font-weight="600" fill="#f0f6fc">Fit   /   32,768 tokens</text>
 <text x="20" y="117" font-size="13" font-weight="400" fill="#f0f6fc">Engramer · Python</text>
 <rect x="194" y="101" width="530.00" height="22" rx="3" fill="#3776AB"/>
-<text x="734.0" y="117" font-size="13" font-weight="400" fill="#f0f6fc">63.81 ms</text>
+<text x="734.0" y="117" font-size="13" font-weight="400" fill="#f0f6fc">64.07 ms</text>
 <text x="20" y="151" font-size="13" font-weight="400" fill="#f0f6fc">engramer-rs</text>
-<rect x="194" y="135" width="250.54" height="22" rx="3" fill="#ff894d"/>
-<text x="454.5426088261262" y="151" font-size="13" font-weight="400" fill="#f0f6fc">30.16 ms</text>
-<text x="540.5426088261262" y="151" font-size="13" font-weight="700" fill="#ff894d">2.12×</text>
+<rect x="194" y="135" width="27.70" height="22" rx="3" fill="#ff894d"/>
+<text x="231.6982496218549" y="151" font-size="13" font-weight="400" fill="#f0f6fc">3.35 ms</text>
+<text x="317.69824962185487" y="151" font-size="13" font-weight="700" fill="#ff894d">19.13×</text>
 <text x="20" y="202" font-size="14" font-weight="600" fill="#f0f6fc">Lookup   /   32,768 queries</text>
 <text x="20" y="231" font-size="13" font-weight="400" fill="#f0f6fc">Engramer · Python</text>
 <rect x="194" y="215" width="530.00" height="22" rx="3" fill="#3776AB"/>
-<text x="734.0" y="231" font-size="13" font-weight="400" fill="#f0f6fc">29.24 ms</text>
+<text x="734.0" y="231" font-size="13" font-weight="400" fill="#f0f6fc">32.08 ms</text>
 <text x="20" y="265" font-size="13" font-weight="400" fill="#f0f6fc">engramer-rs</text>
-<rect x="194" y="249" width="31.35" height="22" rx="3" fill="#ff894d"/>
-<text x="235.3490904618746" y="265" font-size="13" font-weight="400" fill="#f0f6fc">1.73 ms</text>
-<text x="321.3490904618746" y="265" font-size="13" font-weight="700" fill="#ff894d">16.91×</text>
+<rect x="194" y="249" width="20.15" height="22" rx="3" fill="#ff894d"/>
+<text x="224.15369328804337" y="265" font-size="13" font-weight="400" fill="#f0f6fc">1.22 ms</text>
+<text x="310.15369328804337" y="265" font-size="13" font-weight="700" fill="#ff894d">26.30×</text>
 <text x="20" y="320" font-size="12" font-weight="400" fill="#a3afbd">Shorter is faster · independent scales · ratios use Python time ÷ Rust time · raw samples in bench/results.json</text>
 </svg>

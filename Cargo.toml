@@ -4,6 +4,8 @@ version="0.1.0"
 edition="2024"
 license="MIT"
 [features]
+default = ["parallel-fit"]
+parallel-fit = []
 tensors=["dep:safetensors","dep:serde_json"]
 disk=["dep:rusqlite","dep:serde_json"]
 lora=["dep:nalgebra"]

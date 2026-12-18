@@ -2,7 +2,45 @@
 //! Sparse additive next-token memory. Token IDs are local to one vocabulary.
 use std::collections::HashMap;
 type Row = Vec<(u32, f32)>;
-type Counts = HashMap<Vec<u32>, HashMap<u32, u64>>;
+type Counts = HashMap<Vec<u32>, Histogram>;
+
+// Most suffixes have one distinct continuation, even after many observations.
+// Allocate a hash table only when a second distinct target arrives.
+enum Histogram {
+    One(u32, u64),
+    #[expect(
+        clippy::box_collection,
+        reason = "keep the singleton variant compact in the outer hash table"
+    )]
+    Many(Box<HashMap<u32, u64>>),
+}
+impl Histogram {
+    fn add(&mut self, token: u32) {
+        match self {
+            Self::One(id, count) if *id == token => *count += 1,
+            Self::One(id, count) => {
+                *self = Self::Many(Box::new(HashMap::from([(*id, *count), (token, 1)])))
+            }
+            Self::Many(counts) => *counts.entry(token).or_default() += 1,
+        }
+    }
+    fn entries(&self) -> impl Iterator<Item = (u32, u64)> + '_ {
+        let (single, many) = match self {
+            Self::One(id, n) => (Some((*id, *n)), None),
+            Self::Many(map) => (None, Some(map.iter())),
+        };
+        single
+            .into_iter()
+            .chain(many.into_iter().flatten().map(|(&t, &n)| (t, n)))
+    }
+    fn total(&self) -> u64 {
+        match self {
+            Self::One(_, n) => *n,
+            Self::Many(map) => map.values().sum(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub vocab: u32,
@@ -26,7 +64,29 @@ impl Config {
 }
 pub struct Memory {
     config: Config,
-    rows: HashMap<Vec<u32>, Row>,
+    tables: Vec<Table>,
+}
+// Each table owns a contiguous correction buffer. The index stores only
+// nonempty ranges, preserving fallback through uninformative contexts.
+struct Table {
+    index: HashMap<Vec<u32>, std::ops::Range<usize>>,
+    values: Row,
+}
+impl Table {
+    fn with_capacity(n: usize) -> Self {
+        Self {
+            index: HashMap::with_capacity(n),
+            values: Vec::with_capacity(n),
+        }
+    }
+}
+impl Memory {
+    #[cfg(any(feature = "disk", feature = "tensors"))]
+    fn rows(&self) -> impl Iterator<Item = (&Vec<u32>, &[(u32, f32)])> {
+        self.tables
+            .iter()
+            .flat_map(|t| t.index.iter().map(|(k, r)| (k, &t.values[r.clone()])))
+    }
 }
 /// Retain counts for incremental updates. Each document starts with an empty prefix.
 pub struct Online {
@@ -50,57 +110,96 @@ impl Online {
             for end in c.min..doc.len() {
                 for n in c.min..=end.min(c.max) {
                     let key = &doc[end - n..end];
-                    let row = match self.counts.get_mut(key) {
-                        Some(r) => r,
-                        None => self.counts.entry(key.to_vec()).or_default(),
-                    };
-                    *row.entry(doc[end]).or_default() += 1;
+                    match self.counts.get_mut(key) {
+                        Some(row) => row.add(doc[end]),
+                        None => {
+                            self.counts
+                                .insert(key.to_vec(), Histogram::One(doc[end], 1));
+                        }
+                    }
                 }
             }
         }
         Ok(())
     }
     pub fn snapshot(&self) -> Result<Memory, String> {
-        self.build(|_, _| Ok(None))
+        self.build(|_| Ok(None))
     }
     /// Score each retained suffix in isolation with a frozen model.
     pub fn with_reference(
         &self,
         mut score: impl FnMut(&[u32]) -> Result<Vec<f64>, String>,
     ) -> Result<Memory, String> {
-        self.build(|k, _| score(k).map(Some))
+        self.build(|k| score(k).map(Some))
     }
     fn build(
         &self,
-        mut score: impl FnMut(&[u32], usize) -> Result<Option<Vec<f64>>, String>,
+        score: impl FnMut(&[u32]) -> Result<Option<Vec<f64>>, String>,
     ) -> Result<Memory, String> {
-        let c = self.config;
-        let mut rows = HashMap::with_capacity(self.counts.len());
-        let mut any = false;
-        for (key, hist) in &self.counts {
-            let total: u64 = hist.values().sum();
-            if total < c.min_count {
-                continue;
-            }
-            any = true;
-            let mut f: Vec<_> = hist
-                .iter()
-                .map(|(&t, &v)| (t, v as f64 / total as f64))
-                .collect();
-            f.sort_unstable_by_key(|p| p.0);
-            let row = match score(key, f.len())? {
-                None => uniform(&f, c),
-                Some(z) => residual(&f, c, z)?,
-            };
-            if !row.is_empty() {
-                rows.insert(key.clone(), row);
-            }
-        }
-        if !any {
-            return Err("no contexts survived".into());
-        }
-        Ok(Memory { config: c, rows })
+        let table = compile(
+            self.config,
+            self.counts.iter().map(|(key, h)| (key.as_slice(), h)),
+            score,
+        )?;
+        Ok(Memory {
+            config: self.config,
+            tables: vec![table],
+        })
     }
+}
+
+fn compile<K: Into<Vec<u32>> + AsRef<[u32]>, H: std::borrow::Borrow<Histogram>>(
+    c: Config,
+    counts: impl ExactSizeIterator<Item = (K, H)>,
+    mut score: impl FnMut(&[u32]) -> Result<Option<Vec<f64>>, String>,
+) -> Result<Table, String> {
+    let mut table = Table::with_capacity(counts.len());
+    let mut any = false;
+    // Evaluate once using the general solver, including high-penalty zero filtering.
+    let weight = uniform(&[(0, 1.0)], c).first().map(|p| p.1);
+    let mut f = Vec::new();
+    for (key, h) in counts {
+        let hist = h.borrow();
+        let total = hist.total();
+        if total < c.min_count {
+            continue;
+        }
+        any = true;
+        let start = table.values.len();
+        match (hist, score(key.as_ref())?) {
+            (Histogram::One(token, _), None) => {
+                if let Some(w) = weight {
+                    table.values.push((*token, w))
+                }
+            }
+            (_, reference) => {
+                f.clear();
+                f.extend(hist.entries().map(|(t, n)| (t, n as f64 / total as f64)));
+                f.sort_unstable_by_key(|p| p.0);
+                match reference {
+                    None => uniform_into(&f, c, &mut table.values),
+                    Some(z) => table.values.extend(residual(&f, c, z)?),
+                }
+            }
+        }
+        if table.values.len() > start {
+            table.index.insert(key.into(), start..table.values.len());
+        }
+    }
+    if !any {
+        return Err("no contexts survived".into());
+    }
+    Ok(table)
+}
+fn fit_table(docs: &[Vec<u32>], config: Config) -> Result<Table, String> {
+    let mut online = Online::new(config)?;
+    let estimate = docs
+        .iter()
+        .map(|d| d.len().saturating_sub(config.min))
+        .sum::<usize>();
+    online.counts.reserve(estimate.min(65536));
+    online.update(docs)?;
+    compile(config, online.counts.into_iter(), |_| Ok(None))
 }
 impl Memory {
     pub fn fit(
@@ -110,29 +209,73 @@ impl Memory {
         max: usize,
         l1: f64,
     ) -> Result<Self, String> {
-        let mut online = Online::new(Config {
+        let config = Config {
             vocab,
             min,
             max,
             l1,
             min_count: 1,
-        })?;
-        online.update(docs)?;
-        online.snapshot()
+        };
+        config.validate()?;
+        #[cfg(feature = "parallel-fit")]
+        if (1..=3).contains(&(max - min))
+            && docs
+                .iter()
+                .map(|doc| doc.len().saturating_sub(max))
+                .sum::<usize>()
+                >= 8192
+            && std::thread::available_parallelism().is_ok_and(|n| n.get() > max - min)
+        {
+            // Every suffix length is independent. Collect in ascending order
+            // so lookup needs no merge, locks, or thread-dependent reductions.
+            let tables = std::thread::scope(|scope| -> Result<Vec<Table>, String> {
+                let mut handles = Vec::with_capacity(max - min);
+                for order in min + 1..=max {
+                    handles.push(
+                        std::thread::Builder::new()
+                            .spawn_scoped(scope, move || {
+                                fit_table(
+                                    docs,
+                                    Config {
+                                        min: order,
+                                        max: order,
+                                        ..config
+                                    },
+                                )
+                            })
+                            .map_err(|e| e.to_string())?,
+                    );
+                }
+                let mut tables = Vec::with_capacity(max - min + 1);
+                tables.push(fit_table(docs, Config { max: min, ..config })?);
+                for handle in handles {
+                    tables.push(handle.join().map_err(|_| "fit worker panicked")??);
+                }
+                Ok(tables)
+            })?;
+            return Ok(Self { config, tables });
+        }
+        let tables = vec![fit_table(docs, config)?];
+        Ok(Self { config, tables })
     }
     pub fn len(&self) -> usize {
-        self.rows.len()
+        self.tables.iter().map(|t| t.index.len()).sum()
     }
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.tables.iter().all(|t| t.index.is_empty())
     }
     pub fn nnz(&self) -> usize {
-        self.rows.values().map(Vec::len).sum()
+        self.tables.iter().map(|t| t.values.len()).sum()
     }
     pub fn lookup(&self, ids: &[u32]) -> &[(u32, f32)] {
         for n in (self.config.min..=ids.len().min(self.config.max)).rev() {
-            if let Some(row) = self.rows.get(&ids[ids.len() - n..]) {
-                return row;
+            let table = &self.tables[if self.tables.len() == 1 {
+                0
+            } else {
+                n - self.config.min
+            }];
+            if let Some(range) = table.index.get(&ids[ids.len() - n..]) {
+                return &table.values[range.clone()];
             }
         }
         &[]
@@ -146,6 +289,11 @@ impl Memory {
     }
 }
 fn uniform(f: &[(u32, f64)], c: Config) -> Row {
+    let mut out = Vec::new();
+    uniform_into(f, c, &mut out);
+    out
+}
+fn uniform_into(f: &[(u32, f64)], c: Config, out: &mut Row) {
     let l = c.l1;
     let v = c.vocab as usize;
     // Try the active set with every positive lower bound tight.
@@ -161,12 +309,10 @@ fn uniform(f: &[(u32, f64)], c: Config) -> Row {
         }
         a = hi;
     }
-    f.iter()
-        .filter_map(|&(t, x)| {
-            let w = a.clamp(x - l, x + l).ln() - a.ln();
-            (w.abs() >= 1e-12).then_some((t, w as f32))
-        })
-        .collect()
+    out.extend(f.iter().filter_map(|&(t, x)| {
+        let w = a.clamp(x - l, x + l).ln() - a.ln();
+        (w.abs() >= 1e-12).then_some((t, w as f32))
+    }));
 }
 fn residual(f: &[(u32, f64)], c: Config, mut z: Vec<f64>) -> Result<Row, String> {
     if z.len() != c.vocab as usize || z.iter().any(|x| !x.is_finite()) {

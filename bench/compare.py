@@ -28,7 +28,7 @@ def chart(data, dark):
 
     rounds = data["rounds"]
     text(20, 30, "Engramer   /   Sparse suffix memory", fg, 18, 600)
-    text(20, 54, f'{data["cpu"]} · single thread · NumPy {data["numpy"]} · release Rust · median of {len(rounds)} interleaved rounds', dim)
+    text(20, 54, f'{data["cpu"]} · NumPy {data["numpy"]} · {data["fit_mode"]} · median of {len(rounds)} rounds', dim)
     for i, title in enumerate(["Fit   /   32,768 tokens", "Lookup   /   32,768 queries"]):
         y = 88 + 114*i
         text(20, y, title, fg, 14, 600)
@@ -93,7 +93,7 @@ def measure():
                 error=max(error,diff)
         if i:
             rounds.append({"python":py[0],"rust":rs[0]})
-    return dict(cpu=sys.argv[1],python=platform.python_version(),numpy=np.__version__,
+    return dict(cpu=sys.argv[1],fit_mode=subprocess.check_output([binary,"--mode"],encoding="utf8").strip(),python=platform.python_version(),numpy=np.__version__,
                 rustc=subprocess.check_output(["rustc","-V"],encoding="utf8").strip(),
                 contexts=py[1][0],nnz=py[1][1],returned=py[1][2],max_abs_error=error,
                 units=["fit_seconds","lookup_seconds"],rounds=rounds)

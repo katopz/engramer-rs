@@ -77,3 +77,68 @@ fn reordered_beams_and_first_step() {
         .unwrap();
     assert!(scores[0] > 0. && scores[7] > before[7]);
 }
+
+#[test]
+fn singleton_promotion_and_reference() {
+    let mut online = Online::new(Config {
+        vocab: 4,
+        min: 1,
+        max: 1,
+        min_count: 2,
+        l1: 0.05,
+    })
+    .unwrap();
+    online.update(&[vec![0, 1], vec![0, 1]]).unwrap();
+    let before = online.snapshot().unwrap();
+    let frozen = online
+        .with_reference(|_| Ok(vec![0., 100., 0., 0.]))
+        .unwrap();
+    assert!(frozen.lookup(&[0]).is_empty());
+    online.update(&[vec![0, 2]]).unwrap();
+    let after = online.snapshot().unwrap();
+    assert_eq!(before.lookup(&[0]).len(), 1);
+    assert_eq!(after.lookup(&[0]).len(), 2);
+    assert!(after.lookup(&[0])[0].1 > after.lookup(&[0])[1].1);
+    let empty = Memory::fit(&[vec![0, 1]], 2, 1, 1, 0.9).unwrap();
+    assert!(empty.is_empty());
+}
+
+#[test]
+fn batch_matches_online_across_orders() {
+    let docs: Vec<_> = (0..256)
+        .map(|i| (0..64).map(|j| ((i * 7 + j * j) % 31) as u32).collect())
+        .collect();
+    for (min, max) in [(1, 1), (2, 5), (1, 6)] {
+        let mut online = Online::new(Config {
+            vocab: 31,
+            min,
+            max,
+            min_count: 1,
+            l1: 0.05,
+        })
+        .unwrap();
+        online.update(&docs).unwrap();
+        let oracle = online.snapshot().unwrap();
+        let batch = Memory::fit(&docs, 31, min, max, 0.05).unwrap();
+        assert_eq!((batch.len(), batch.nnz()), (oracle.len(), oracle.nnz()));
+        for doc in &docs[..31] {
+            for end in min..doc.len() {
+                for n in min..=max.min(end) {
+                    let key = &doc[end - n..end];
+                    assert_eq!(batch.lookup(key), oracle.lookup(key));
+                }
+            }
+        }
+        #[cfg(feature = "tensors")]
+        {
+            let bytes = batch.to_safetensors(None).unwrap();
+            let loaded = Memory::from_safetensors(&bytes, None).unwrap();
+            assert_eq!((loaded.len(), loaded.nnz()), (batch.len(), batch.nnz()));
+            for doc in &docs[..31] {
+                for end in min..doc.len() {
+                    assert_eq!(loaded.lookup(&doc[..end]), oracle.lookup(&doc[..end]));
+                }
+            }
+        }
+    }
+}

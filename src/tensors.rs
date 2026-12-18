@@ -26,7 +26,7 @@ impl Memory {
         let mut offsets = 0i64.to_le_bytes().to_vec();
         let mut tokens = Vec::new();
         let mut weights = Vec::new();
-        let mut ordered: Vec<_> = self.rows.iter().collect();
+        let mut ordered: Vec<_> = self.rows().collect();
         ordered.sort_unstable_by_key(|p| p.0);
         for (key, row) in ordered {
             contexts.resize(contexts.len() + width - key.len() * 4, 0xff);
@@ -107,7 +107,7 @@ impl Memory {
         if ends.next() != Some(0) {
             return Err("invalid initial offset".into());
         }
-        let mut rows = HashMap::new();
+        let mut table = Table::with_capacity(n);
         let mut start = 0;
         let width = config.max.checked_mul(4).ok_or("context width overflow")?;
         for (buf, end) in keys.data().chunks_exact(width).zip(ends) {
@@ -125,16 +125,16 @@ impl Memory {
             if key.len() < config.min || key.iter().any(|&id| id >= config.vocab) {
                 return Err("invalid context".into());
             }
-            let mut row = Row::with_capacity(end - start);
+
             for i in start..end {
                 let id = u32::from_le_bytes(tokens.data()[4 * i..4 * i + 4].try_into()?);
                 let w = f32::from_le_bytes(weights.data()[4 * i..4 * i + 4].try_into()?);
                 if id >= config.vocab || !w.is_finite() {
                     return Err("invalid correction".into());
                 }
-                row.push((id, w));
+                table.values.push((id, w));
             }
-            if rows.insert(key, row).is_some() {
+            if table.index.insert(key, start..end).is_some() {
                 return Err("duplicate context".into());
             }
             start = end;
@@ -142,7 +142,10 @@ impl Memory {
         if start != nnz {
             return Err("unreferenced corrections".into());
         }
-        Ok(Self { config, rows })
+        Ok(Self {
+            config,
+            tables: vec![table],
+        })
     }
 }
 
@@ -155,9 +158,10 @@ mod tests {
         let bytes = m.to_safetensors(Some("abc")).unwrap();
         assert!(Memory::from_safetensors(&bytes, None).is_err());
         assert!(Memory::from_safetensors(&bytes[..bytes.len() - 1], Some("abc")).is_err());
-        assert_eq!(
-            m.rows,
-            Memory::from_safetensors(&bytes, Some("abc")).unwrap().rows
-        );
+        let loaded = Memory::from_safetensors(&bytes, Some("abc")).unwrap();
+        assert_eq!((loaded.len(), loaded.nnz()), (m.len(), m.nnz()));
+        for (k, v) in m.rows() {
+            assert_eq!(loaded.lookup(k), v);
+        }
     }
 }

@@ -6,14 +6,22 @@ Learn sparse next-token corrections from token IDs, then add them to a model's s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/chart-dark.svg">
-  <img alt="Apple M3 Max. Python and Rust median fit times 63.81 and 30.16 ms. Lookup 29.24 and 1.73 ms." src="bench/chart-light.svg">
+  <img alt="Apple M3 Max. Python and Rust median fit times 64.07 and 3.35 ms. Lookup 32.08 and 1.22 ms." src="bench/chart-light.svg">
 </picture>
 
-On an Apple M3 Max, Rust fit the memory **2.12× faster** and delivered **16.91× the lookup throughput** on 32,768 synthetic tokens and 32,768 queries. The lookup comparison includes Python building a dictionary and Rust borrowing a slice. It measures the public APIs. Tokenization, model execution and generation are outside the timers.
+On an Apple M3 Max, Rust fit the memory **19.13× faster** than Python with four Rust workers and delivered **26.30× the lookup throughput** on one thread on 32,768 synthetic tokens and 32,768 queries. The lookup comparison includes Python building a dictionary and Rust borrowing a slice. It measures the public APIs. Tokenization, model execution and generation are outside the timers.
 
 Across seven measured pairs, both implementations retained 108,365 contexts and 121,820 coefficients. All queried candidate sets matched. Maximum absolute weight difference after decimal output was below 2 × 10⁻⁷.
 
 [Reproduce the comparison](bench/README.md) · [Raw timings](bench/results.json) · [Research and distillation](.research/001_Engramer.md)
+
+### What changed in Rust
+
+On the same fixture, a separate [nine-round comparison against a433268](bench/README.md#rust-optimization) reduced median fit time from **35.60 ms to 3.21 ms**. Every training suffix and test query returned the same candidate IDs and f32 weight bits. Single-target counts stay inline. The solver computes their common weight once, and each output table stores its corrections contiguously.
+
+The default `parallel-fit` feature splits batch fitting across two to four suffix orders when each order has at least 8,192 transitions and enough logical CPUs are available. Use `--no-default-features` for serial fitting. Both modes use the same compact layout. Online updates remain serial.
+
+The following generation measurements predate the fit optimization. They cover separate workloads.
 
 ### End-to-end generation
 
