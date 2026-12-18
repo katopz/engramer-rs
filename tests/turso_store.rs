@@ -295,3 +295,38 @@ async fn incremental_rebuild_matches_full_across_commits() -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(feature = "turso-short")]
+#[tokio::test]
+async fn conflicting_histories_and_long_keys_use_exact_backoff() -> Result<()> {
+    for max in [3, 4] {
+        let dir = Fixture::new("short-conflict");
+        let mut db = TursoStore::create(
+            &dir.0,
+            Config {
+                vocab: 32,
+                max,
+                ..config()
+            },
+        )
+        .await?;
+        db.update(&[vec![1, 2, 3, 4, 5]]).await?;
+        let old = db.refresh().await?;
+        db.update(&[vec![6, 7, 3, 4, 8], vec![9, 10, 11, 4, 12]])
+            .await?;
+        let full = db.snapshot().await?;
+        let current = db.refresh().await?;
+        assert_ne!(old.lookup(&[4]), current.lookup(&[4]));
+        for a in [1, 6, 9, u32::MAX] {
+            for b in [2, 7, 10, u32::MAX] {
+                for c in [3, 11, u32::MAX] {
+                    let ids = [a, b, c, 4];
+                    for start in 0..=ids.len() {
+                        assert_eq!(current.lookup(&ids[start..]), full.lookup(&ids[start..]));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

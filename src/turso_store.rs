@@ -10,6 +10,9 @@ mod refresh;
 #[cfg(feature = "turso-refresh")]
 pub(super) use refresh::{Shards, shard};
 
+#[cfg(feature = "turso-short")]
+pub(super) use refresh::Lane;
+
 const FILE: &str = "engramer.turso";
 const SCHEMA: &str = "
 CREATE TABLE engramer_config (

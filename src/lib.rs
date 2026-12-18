@@ -89,12 +89,16 @@ impl Tables {
 // Each table owns a contiguous correction buffer. The index stores only
 // nonempty ranges, preserving fallback through uninformative contexts.
 struct Table {
+    #[cfg(feature = "turso-short")]
+    lanes: Box<[turso_store::Lane]>,
     index: HashMap<Vec<u32>, std::ops::Range<usize>>,
     values: Row,
 }
 impl Table {
     fn with_capacity(n: usize) -> Self {
         Self {
+            #[cfg(feature = "turso-short")]
+            lanes: Box::default(),
             index: HashMap::with_capacity(n),
             values: Vec::with_capacity(n),
         }
@@ -294,6 +298,16 @@ impl Memory {
         self.tables.iter().map(|t| t.values.len()).sum()
     }
     pub fn lookup(&self, ids: &[u32]) -> &[(u32, f32)] {
+        #[cfg(feature = "turso-short")]
+        if let Tables::Shared(shards) = &self.tables {
+            let Some(&last) = ids.last() else {
+                return &[];
+            };
+            let table = &shards[turso_store::shard(ids)];
+            if let Some(row) = table.short_lookup(last, ids) {
+                return row;
+            }
+        }
         for n in (self.config.min..=ids.len().min(self.config.max)).rev() {
             let key = &ids[ids.len() - n..];
             let table = match &self.tables {

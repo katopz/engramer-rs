@@ -13,6 +13,81 @@ pub(crate) fn shard(key: &[u32]) -> usize {
     (last.wrapping_mul(0x9e37_79b9) >> 24) as usize
 }
 
+// A slot is exact only if every indexed key in it is a suffix of one
+// history. Conflicting histories always take the ordinary hash path.
+#[cfg(feature = "turso-short")]
+#[derive(Clone)]
+pub(crate) struct Lane {
+    reversed: [u32; 3],
+    ends: [[u32; 2]; 3],
+}
+#[cfg(feature = "turso-short")]
+impl Lane {
+    const EMPTY: Self = Self {
+        reversed: [u32::MAX; 3],
+        ends: [[0; 2]; 3],
+    };
+    fn slot(last: u32, len: usize) -> usize {
+        (last.wrapping_mul(0x9e37_79b9) >> (24 - len.ilog2())) as usize & (len - 1)
+    }
+    fn build(table: &Table) -> Box<[Self]> {
+        if table.index.is_empty()
+            || table.values.len() > u32::MAX as usize
+            || table.index.keys().any(|k| k.len() > 3)
+        {
+            return Box::default();
+        }
+        let len = table.index.len().min(128).next_power_of_two();
+        let mut lanes = vec![Self::EMPTY; len];
+        for (key, r) in &table.index {
+            let lane = &mut lanes[Self::slot(key[key.len() - 1], len)];
+            for (slot, &id) in lane.reversed.iter_mut().zip(key.iter().rev()) {
+                if *slot != u32::MAX && *slot != id {
+                    // A reversed range cannot be a published correction.
+                    lane.ends[0] = [1, 0];
+                    break;
+                }
+                *slot = id;
+            }
+            if lane.ends[0] != [1, 0] {
+                lane.ends[key.len() - 1] = [r.start as u32, r.end as u32];
+            }
+        }
+        lanes.into_boxed_slice()
+    }
+}
+
+#[cfg(feature = "turso-short")]
+impl Table {
+    pub(crate) fn short_lookup(&self, last: u32, ids: &[u32]) -> Option<&[(u32, f32)]> {
+        if self.lanes.is_empty() {
+            return None;
+        }
+        let lane = &self.lanes[Lane::slot(last, self.lanes.len())];
+        if lane.ends[0] == [1, 0] {
+            return None;
+        }
+        let mut result = [0, 0];
+        for (i, (&a, &b)) in lane.reversed.iter().zip(ids.iter().rev()).enumerate() {
+            if a != b {
+                break;
+            }
+            if lane.ends[i][1] != 0 {
+                result = lane.ends[i];
+            }
+        }
+        Some(&self.values[result[0] as usize..result[1] as usize])
+    }
+}
+fn publish(table: Table) -> Arc<Table> {
+    #[cfg(feature = "turso-short")]
+    let table = Table {
+        lanes: Lane::build(&table),
+        ..table
+    };
+    Arc::new(table)
+}
+
 pub(super) struct Cache {
     published: Arc<Memory>,
     dirty: HashSet<Vec<u32>>,
@@ -125,7 +200,7 @@ impl TursoStore {
             }
             table.index.retain(|_, range| range.start < range.end);
         }
-        Ok(tables.into_iter().map(Arc::new).collect())
+        Ok(tables.into_iter().map(publish).collect())
     }
 
     async fn patch(&self, cache: &Cache) -> Result<Shards> {
@@ -179,8 +254,45 @@ impl TursoStore {
                     table.index.insert(key.to_vec(), start..table.values.len());
                 }
             }
-            next[i] = Arc::new(table);
+            next[i] = publish(table);
         }
         Ok(next)
+    }
+}
+
+#[cfg(all(test, feature = "turso-short"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_bounds_and_conflicting_histories() {
+        let mut table = Table::with_capacity(1024);
+        assert!(Lane::build(&table).is_empty());
+        for id in 0..1024 {
+            table.index.insert(vec![id, 17], 0..1);
+        }
+        table.index.insert(vec![17], 0..1);
+        table.values.push((1, 0.5));
+        table.lanes = Lane::build(&table);
+        assert_eq!(table.lanes.len(), 128);
+        assert_eq!(std::mem::size_of::<Lane>(), 36);
+        assert!(table.short_lookup(17, &[1, 17]).is_none());
+        table.index.insert(vec![2, 3, 4, 5], 0..1);
+        assert!(Lane::build(&table).is_empty());
+    }
+
+    #[test]
+    fn missing_intermediate_order_and_empty_slot() {
+        let mut table = Table::with_capacity(2);
+        table.index.insert(vec![1, 2, 3], 0..1);
+        table.index.insert(vec![3], 1..2);
+        table.values.extend([(11, 0.4), (12, 0.6)]);
+        table.lanes = Lane::build(&table);
+        assert_eq!(
+            table.short_lookup(3, &[0, 1, 2, 3]),
+            Some(&table.values[..1])
+        );
+        assert_eq!(table.short_lookup(3, &[9, 2, 3]), Some(&table.values[1..]));
+        assert_eq!(table.short_lookup(4, &[1, 2, 4]), Some(&[][..]));
     }
 }
