@@ -1,7 +1,29 @@
-Standalone sparse next-token memory and numerical adapters. Caller owns tokenization, model execution, embeddings and deployment. No workspace dependencies. Optional nalgebra for low-rank matrix operations.
-Optional disk storage uses rusqlite and serde_json for the upstream static SQLite layout. Read only trusted local database files. Validate rows before applying any changes.
-Optional tensors uses safetensors for static adapter exchange.
+# Engramer boundary contract
 
-Incremental storage owns counts and transactional refitting in the same SQLite layout. Each reader owns its connection. The host supplies validated token IDs, isolated directories for snapshots and a single writer per live database.
-Generation hooks bind sparse score updates to current beam inputs. The host owns decoding and device transfers. PEFT export produces bytes and leaves deployment to the caller.
-The isolated bench/native host owns frozen-model execution and greedy decoding with Candle Metal. No model dependency enters the library.
+## Owns
+
+The library owns sparse next-token corrections, exact suffix counts, residual fitting, prompt routing, confidence calibration, generation hooks and adapter exchange. Static and incremental SQLite stores use the same row layout. Each reader owns its connection. Validate rows before applying changes.
+
+## Does not own
+
+The caller owns tokenization, embeddings, model execution, decoding, deployment and device transfers. Use trusted local database directories and one writer per live database. Keep static snapshots separate from live counts.
+
+## May depend on
+
+| Crate | Scope |
+|---|---|
+| Rust standard library | Default library, including parallel fitting |
+| nalgebra | Optional low-rank projection |
+| rusqlite | Optional disk storage |
+| serde_json | Optional storage and adapter metadata |
+| safetensors | Optional tensor exchange |
+
+No sibling dependencies. The isolated bench/native crate alone may use the local engramer library, candle-core, candle-nn, candle-transformers, serde and serde_json for frozen Metal generation.
+
+## Inherited boundaries
+
+The workspace numbering and claim checks live in `../katgpt-rs/scripts`. They are maintenance tools and never enter the Cargo graph.
+
+## Drift ledger
+
+None.
