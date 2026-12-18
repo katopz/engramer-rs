@@ -92,3 +92,5 @@ Apple M3 Max, 34 of 64 GB free, CPU 25%, no heavy contenders reported, commit li
 ```text
 PROVENANCE: power=AC Power load=4.09 swap=500.19M canary=skipped powermode=2(high) ane=warm
 ```
+
+Optimization 6c0197b closed the sparse fit comparison after exact parity and release validation.
