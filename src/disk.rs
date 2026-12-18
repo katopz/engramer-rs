@@ -95,32 +95,46 @@ impl SsdMemory {
     }
 
     pub fn lookup(&self, ids: &[u32]) -> DiskResult<Row> {
+        let c = self.config;
+        let tail = &ids[ids.len().saturating_sub(c.max)..];
+        // No stored key contains an out-of-vocabulary ID. All suffixes
+        // crossing the last such ID can be discarded in a single pass.
+        let valid = tail.rsplit(|&id| id >= c.vocab).next().unwrap_or_default();
+        if valid.len() < c.min {
+            return Ok(Vec::new());
+        }
         // One read snapshot covers the whole backoff chain.
         let tx = self.conn.unchecked_transaction()?;
-        let row = self.lookup_snapshot(ids)?;
+        let row = self.lookup_snapshot(valid)?;
         tx.commit()?;
         Ok(row)
     }
     fn lookup_snapshot(&self, ids: &[u32]) -> DiskResult<Row> {
         let c = self.config;
-        let key = encode(&ids[ids.len().saturating_sub(c.max)..]);
+        // Keep common keys on the stack without restricting supported orders.
+        let mut local = [[0u8; 4]; 16];
+        let owned;
+        let key = if let Some(slots) = local.get_mut(..ids.len()) {
+            for (slot, id) in slots.iter_mut().zip(ids) {
+                *slot = id.to_le_bytes();
+            }
+            slots.as_flattened()
+        } else {
+            owned = encode(ids);
+            owned.as_slice()
+        };
         let mut stmt = self
             .conn
             .prepare_cached("SELECT tokens,weights FROM memory WHERE key=?")?;
-        for n in (c.min..=ids.len().min(c.max)).rev() {
-            let suffix = &ids[ids.len() - n..];
-            if suffix.iter().any(|&t| t >= c.vocab) {
-                continue;
-            }
-            let hit = stmt
-                .query_row([&key[key.len() - 4 * n..]], |r| {
-                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
-                })
-                .optional()?;
-            if let Some((ts, ws)) = hit {
+        for n in (c.min..=ids.len()).rev() {
+            let mut rows = stmt.query([&key[key.len() - 4 * n..]])?;
+            if let Some(hit) = rows.next()? {
+                // Decode while SQLite still owns both blobs. Only the result escapes.
+                let ts = hit.get_ref(0)?.as_blob()?;
+                let ws = hit.get_ref(1)?.as_blob()?;
                 if ts.is_empty()
                     || ts.len() != ws.len()
-                    || ts.len() % 4 != 0
+                    || !ts.len().is_multiple_of(4)
                     || ts.len() / 4 > c.vocab as usize
                 {
                     return Err("invalid row size".into());

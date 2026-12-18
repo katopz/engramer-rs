@@ -2,6 +2,8 @@
 
 Learn sparse next-token corrections from token IDs, then add them to a model's scores. This Rust port of [Engramer ver.0.02](https://github.com/Summer110622/Engramer/tree/5fa9ef421521936881c7a5ce3aa2789ae7b97ec2) needs no Python runtime. The default build uses only the standard library.
 
+[Paper README](https://raw.githubusercontent.com/Summer110622/Engramer/refs/heads/main/paper/README.md) · [KatGPT Research 716](https://github.com/katopz/katgpt-rs/blob/develop/.research/716_Engramer_Sparse_Residual_Memory.md) · [SQLite allocation measurements](bench/README.md#sqlite-lookup-allocations)
+
 ## Performance
 
 <picture>

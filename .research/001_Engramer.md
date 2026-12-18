@@ -3,6 +3,10 @@
 
 [Upstream](https://github.com/Summer110622/Engramer/tree/5fa9ef421521936881c7a5ce3aa2789ae7b97ec2) @ 5fa9ef421521936881c7a5ce3aa2789ae7b97ec2 (MIT, see LICENSE.upstream).
 
+[Paper README](https://raw.githubusercontent.com/Summer110622/Engramer/refs/heads/main/paper/README.md) · [Manuscript](https://github.com/Summer110622/Engramer/blob/5fa9ef421521936881c7a5ce3aa2789ae7b97ec2/paper/engramer.tex) · [KatGPT Research 716](https://github.com/katopz/katgpt-rs/blob/develop/.research/716_Engramer_Sparse_Residual_Memory.md)
+
+The 18 December 2026 draft reports high recall alongside frequent foil flips. The companion note separates those author results from our Rust measurements.
+
 ## What transfers
 
 The model uses the longest informative suffix to select sparse additive output corrections. [Compressed suffix trees](https://arxiv.org/abs/1608.04465) also use suffixes, but predict from counts. [Engram](https://arxiv.org/abs/2601.07372) adds internal memory. Here the output correction is independently fitted per suffix.

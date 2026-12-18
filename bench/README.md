@@ -105,3 +105,30 @@ cargo run --release --example simd_probe
 ```
 
 On a quiet Windows x64 host, `./bench/avx2.ps1 -Report results.json` runs the standalone probe, checks parity before timing and saves the machine context and all 12 comparisons. The gate requires matching bits and a median paired ratio above 1.05 for each measured width of 384 or more. A production change also requires a measured workload gain.
+
+## SQLite lookup allocations
+
+On the M3 Max, the Rust allocator counted these calls and requested bytes
+per warmed `SsdMemory::lookup`. Debug and release agreed. The baseline
+was `3bf2015` with the mechanical `is_multiple_of` validation cleanup.
+SQLite's own allocator and page cache are outside the counter.
+
+| Query | Before calls / bytes | After calls / bytes |
+|---|---:|---:|
+| [1,2,3,4,5] | 5 / 1108 | 2 / 576 |
+| [9,9,9,9,5] | 5 / 1108 | 2 / 576 |
+| [9,9,9,9,9] | 2 / 84 | 1 / 64 |
+| [999,999,999,999,999] | 2 / 84 | 0 / 0 |
+| [1,2] | 5 / 88 | 2 / 72 |
+
+Fit 64 documents `[1,2,3,4,5,t]` for t from 1 through 64 with vocabulary
+128, orders 1 through 5 and penalty 0.001. Save and reopen one static
+database. In a single-threaded binary with the disk feature, wrap the
+System allocator and count alloc calls and layout sizes. For each query,
+compare 128 warmups with the in-memory row, reset both counters, then
+consume 10,000 results through black_box. Divide totals by 10,000.
+
+Short keys use up to 64 stack bytes. Both result blobs are decoded before
+advancing the cursor, saving two 256-byte copies on a 64-candidate hit.
+A key longer than 16 IDs still uses a vector. These counts establish
+allocation savings only. The timing preflight refused a latency verdict.
