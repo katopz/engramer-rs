@@ -11,7 +11,7 @@ mod refresh;
 pub(super) use refresh::{Shards, shard};
 
 #[cfg(feature = "turso-short")]
-pub(super) use refresh::Lane;
+pub(super) use refresh::ShortIndex;
 
 const FILE: &str = "engramer.turso";
 const SCHEMA: &str = "

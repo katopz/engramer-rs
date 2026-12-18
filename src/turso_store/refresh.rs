@@ -13,16 +13,14 @@ pub(crate) fn shard(key: &[u32]) -> usize {
     (last.wrapping_mul(0x9e37_79b9) >> 24) as usize
 }
 
-// A slot is exact only if every indexed key in it is a suffix of one
-// history. Conflicting histories always take the ordinary hash path.
 #[cfg(feature = "turso-short")]
 #[derive(Clone)]
-pub(crate) struct Lane {
+struct History {
     reversed: [u32; 3],
     ends: [[u32; 2]; 3],
 }
 #[cfg(feature = "turso-short")]
-impl Lane {
+impl History {
     const EMPTY: Self = Self {
         reversed: [u32::MAX; 3],
         ends: [[0; 2]; 3],
@@ -30,59 +28,144 @@ impl Lane {
     fn slot(last: u32, len: usize) -> usize {
         (last.wrapping_mul(0x9e37_79b9) >> (24 - len.ilog2())) as usize & (len - 1)
     }
-    fn build(table: &Table) -> Box<[Self]> {
-        if table.index.is_empty()
-            || table.values.len() > u32::MAX as usize
-            || table.index.keys().any(|k| k.len() > 3)
-        {
-            return Box::default();
-        }
+    fn build(table: &Table) -> Option<Box<[Self]>> {
         let len = table.index.len().min(128).next_power_of_two();
         let mut lanes = vec![Self::EMPTY; len];
         for (key, r) in &table.index {
             let lane = &mut lanes[Self::slot(key[key.len() - 1], len)];
             for (slot, &id) in lane.reversed.iter_mut().zip(key.iter().rev()) {
                 if *slot != u32::MAX && *slot != id {
-                    // A reversed range cannot be a published correction.
-                    lane.ends[0] = [1, 0];
-                    break;
+                    return None;
                 }
                 *slot = id;
             }
-            if lane.ends[0] != [1, 0] {
-                lane.ends[key.len() - 1] = [r.start as u32, r.end as u32];
+            lane.ends[key.len() - 1] = [r.start as u32, r.end as u32];
+        }
+        Some(lanes.into_boxed_slice())
+    }
+    fn lookup(&self, ids: &[u32]) -> std::ops::Range<usize> {
+        let mut result = [0, 0];
+        for (i, (&a, &b)) in self.reversed.iter().zip(ids.iter().rev()).enumerate() {
+            if a != b {
+                break;
+            }
+            if self.ends[i][1] != 0 {
+                result = self.ends[i];
             }
         }
-        lanes.into_boxed_slice()
+        result[0] as usize..result[1] as usize
+    }
+}
+
+#[cfg(feature = "turso-short")]
+#[derive(Default)]
+pub(crate) struct ShortIndex(Option<Index>);
+
+#[cfg(feature = "turso-short")]
+enum Index {
+    Direct(Box<[History]>),
+    Packed(Box<[Packed]>),
+}
+#[cfg(feature = "turso-short")]
+impl ShortIndex {
+    fn build(table: &Table) -> Self {
+        if table.index.is_empty()
+            || table.values.len() > u32::MAX as usize
+            || table.index.keys().any(|k| k.len() > 3)
+        {
+            return Self::default();
+        }
+        if let Some(rows) = History::build(table) {
+            return Self(Some(Index::Direct(rows)));
+        }
+        Self(Packed::build(table).map(Index::Packed))
+    }
+}
+
+// Three 21-bit nonzero digits encode the exact suffix including its length.
+// Zero is reserved for an unused slot. A full probe window falls back to
+// the authoritative table, including for keys omitted during construction.
+#[cfg(feature = "turso-short")]
+#[derive(Clone, Copy, Default)]
+struct Packed {
+    key: u64,
+    start: u32,
+    end: u32,
+}
+#[cfg(feature = "turso-short")]
+impl Packed {
+    const MAX_SLOTS: usize = 1024;
+    fn pack(ids: &[u32]) -> Option<u64> {
+        let mut key = 0u64;
+        for &id in ids {
+            if id >= (1 << 21) - 1 {
+                return None;
+            }
+            key = (key << 21) | (u64::from(id) + 1);
+        }
+        Some(key)
+    }
+    fn probes(key: u64, len: usize) -> impl Iterator<Item = usize> {
+        let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let start = (hash >> (64 - len.ilog2())) as usize;
+        (0..6.min(len)).map(move |i| (start + i) & (len - 1))
+    }
+    fn build(table: &Table) -> Option<Box<[Self]>> {
+        let n = table.index.len();
+        if n > Self::MAX_SLOTS {
+            return None;
+        }
+        let len = (2 * n).next_power_of_two().min(Self::MAX_SLOTS);
+        let mut lanes = vec![Self::default(); len];
+        for (ids, r) in &table.index {
+            let key = Self::pack(ids)?;
+            for i in Self::probes(key, len) {
+                if lanes[i].key == 0 {
+                    lanes[i] = Self {
+                        key,
+                        start: r.start as u32,
+                        end: r.end as u32,
+                    };
+                    break;
+                }
+            }
+        }
+        Some(lanes.into_boxed_slice())
     }
 }
 
 #[cfg(feature = "turso-short")]
 impl Table {
-    pub(crate) fn short_lookup(&self, last: u32, ids: &[u32]) -> Option<&[(u32, f32)]> {
-        if self.lanes.is_empty() {
+    pub(crate) fn short_lookup(&self, ids: &[u32]) -> Option<&[(u32, f32)]> {
+        let lanes = match self.short.0.as_ref()? {
+            Index::Direct(rows) => {
+                let row = &rows[History::slot(*ids.last()?, rows.len())];
+                return Some(&self.values[row.lookup(ids)]);
+            }
+            Index::Packed(rows) => rows,
+        };
+        let ids = &ids[ids.len().saturating_sub(3)..];
+        let key = Packed::pack(ids)?;
+        'orders: for n in (1..=ids.len()).rev() {
+            let suffix = key & ((1u64 << (21 * n)) - 1);
+            for i in Packed::probes(suffix, lanes.len()) {
+                let row = &lanes[i];
+                if row.key == suffix {
+                    return Some(&self.values[row.start as usize..row.end as usize]);
+                }
+                if row.key == 0 {
+                    continue 'orders;
+                }
+            }
             return None;
         }
-        let lane = &self.lanes[Lane::slot(last, self.lanes.len())];
-        if lane.ends[0] == [1, 0] {
-            return None;
-        }
-        let mut result = [0, 0];
-        for (i, (&a, &b)) in lane.reversed.iter().zip(ids.iter().rev()).enumerate() {
-            if a != b {
-                break;
-            }
-            if lane.ends[i][1] != 0 {
-                result = lane.ends[i];
-            }
-        }
-        Some(&self.values[result[0] as usize..result[1] as usize])
+        Some(&[])
     }
 }
 fn publish(table: Table) -> Arc<Table> {
     #[cfg(feature = "turso-short")]
     let table = Table {
-        lanes: Lane::build(&table),
+        short: ShortIndex::build(&table),
         ..table
     };
     Arc::new(table)
@@ -267,18 +350,54 @@ mod tests {
     #[test]
     fn slot_bounds_and_conflicting_histories() {
         let mut table = Table::with_capacity(1024);
-        assert!(Lane::build(&table).is_empty());
-        for id in 0..1024 {
+        assert!(ShortIndex::build(&table).0.is_none());
+        for id in 0..1023 {
             table.index.insert(vec![id, 17], 0..1);
         }
         table.index.insert(vec![17], 0..1);
         table.values.push((1, 0.5));
-        table.lanes = Lane::build(&table);
-        assert_eq!(table.lanes.len(), 128);
-        assert_eq!(std::mem::size_of::<Lane>(), 36);
-        assert!(table.short_lookup(17, &[1, 17]).is_none());
+        table.short = ShortIndex::build(&table);
+        assert!(matches!(&table.short.0, Some(Index::Packed(rows)) if rows.len()==1024));
+        assert_eq!(std::mem::size_of::<Packed>(), 16);
+        for id in 0..1023 {
+            if let Some(row) = table.short_lookup(&[id, 17]) {
+                assert_eq!(row, table.values);
+            }
+        }
+        table.index.insert(vec![2, 3, 5], 0..1);
+        assert!(ShortIndex::build(&table).0.is_none());
+        table.index.clear();
         table.index.insert(vec![2, 3, 4, 5], 0..1);
-        assert!(Lane::build(&table).is_empty());
+        assert!(ShortIndex::build(&table).0.is_none());
+    }
+
+    #[test]
+    fn saturated_window_cannot_hide_a_longer_match() {
+        let mut table = Table::with_capacity(8);
+        let keys: Vec<_> = (0..1000u32)
+            .map(|i| vec![i, 1])
+            .filter(|ids| Packed::probes(Packed::pack(ids).unwrap(), 16).next() == Some(0))
+            .take(7)
+            .collect();
+        assert_eq!(keys.len(), 7);
+        for (i, key) in keys.iter().enumerate() {
+            table.index.insert(key.clone(), i..i + 1);
+            table.values.push((i as u32, 1.0));
+        }
+        table.index.insert(vec![1], 7..8);
+        table.values.push((99, 0.5));
+        table.short = ShortIndex::build(&table);
+        let mut misses = 0;
+        for (i, key) in keys.iter().enumerate() {
+            match table.short_lookup(key) {
+                Some(row) => assert_eq!(row, &table.values[i..i + 1]),
+                None => misses += 1,
+            }
+        }
+        assert!(misses > 0);
+        assert!(table.short_lookup(&[u32::MAX, 1]).is_none());
+        assert_eq!(Packed::pack(&[(1 << 21) - 2; 3]), Some(i64::MAX as u64));
+        assert!(Packed::pack(&[(1 << 21) - 1]).is_none());
     }
 
     #[test]
@@ -287,12 +406,9 @@ mod tests {
         table.index.insert(vec![1, 2, 3], 0..1);
         table.index.insert(vec![3], 1..2);
         table.values.extend([(11, 0.4), (12, 0.6)]);
-        table.lanes = Lane::build(&table);
-        assert_eq!(
-            table.short_lookup(3, &[0, 1, 2, 3]),
-            Some(&table.values[..1])
-        );
-        assert_eq!(table.short_lookup(3, &[9, 2, 3]), Some(&table.values[1..]));
-        assert_eq!(table.short_lookup(4, &[1, 2, 4]), Some(&[][..]));
+        table.short = ShortIndex::build(&table);
+        assert_eq!(table.short_lookup(&[0, 1, 2, 3]), Some(&table.values[..1]));
+        assert_eq!(table.short_lookup(&[9, 2, 3]), Some(&table.values[1..]));
+        assert_eq!(table.short_lookup(&[1, 2, 4]), Some(&[][..]));
     }
 }

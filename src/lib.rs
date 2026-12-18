@@ -90,7 +90,7 @@ impl Tables {
 // nonempty ranges, preserving fallback through uninformative contexts.
 struct Table {
     #[cfg(feature = "turso-short")]
-    lanes: Box<[turso_store::Lane]>,
+    short: turso_store::ShortIndex,
     index: HashMap<Vec<u32>, std::ops::Range<usize>>,
     values: Row,
 }
@@ -98,7 +98,7 @@ impl Table {
     fn with_capacity(n: usize) -> Self {
         Self {
             #[cfg(feature = "turso-short")]
-            lanes: Box::default(),
+            short: Default::default(),
             index: HashMap::with_capacity(n),
             values: Vec::with_capacity(n),
         }
@@ -300,11 +300,11 @@ impl Memory {
     pub fn lookup(&self, ids: &[u32]) -> &[(u32, f32)] {
         #[cfg(feature = "turso-short")]
         if let Tables::Shared(shards) = &self.tables {
-            let Some(&last) = ids.last() else {
+            if ids.is_empty() {
                 return &[];
-            };
+            }
             let table = &shards[turso_store::shard(ids)];
-            if let Some(row) = table.short_lookup(last, ids) {
+            if let Some(row) = table.short_lookup(ids) {
                 return row;
             }
         }
