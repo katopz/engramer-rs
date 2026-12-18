@@ -4,3 +4,4 @@ Optional tensors uses safetensors for static adapter exchange.
 
 Incremental storage owns counts and transactional refitting in the same SQLite layout. Each reader owns its connection. The host supplies validated token IDs, isolated directories for snapshots and a single writer per live database.
 Generation hooks bind sparse score updates to current beam inputs. The host owns decoding and device transfers. PEFT export produces bytes and leaves deployment to the caller.
+The isolated bench/native host owns frozen-model execution and greedy decoding with Candle Metal. No model dependency enters the library.
