@@ -472,3 +472,72 @@ PROVENANCE: power=AC Power load=5.60 swap=476.19M canary=skipped powermode=2(hig
 PROVENANCE: power=AC Power load=3.67 swap=476.19M canary=skipped powermode=2(high) ane=ok
 PROVENANCE: power=AC Power load=4.24 swap=476.19M canary=skipped powermode=2(high) ane=ok
 ```
+
+## Held-out dialogue
+
+[Preparation](prepare_dialogue.py) · [Harness](../examples/backend_compare.rs) · [Raw nanoseconds](dialogue.txt)
+
+The source is [MultiWOZ 2.2](https://github.com/budzianowski/multiwoz/tree/fe0c8e65cfcd8462bd33c86e35f21addc84ca82b/data/MultiWOZ_2.2).
+Use the first JSON file from each official train and test split. The
+preparation script verifies both files and the tokenizer, rejects duplicate
+conversation IDs and preserves turn order. No dialogue text is committed.
+
+Three cohorts start at offsets 0, 128 and 256 in each file. Within each
+cohort, take the first 4,096 training IDs, then four IDs from the next
+training conversation as a separate update. Test conversations supply
+4,096 prefix queries. Every three-ID prefix precedes a held-out next
+token. Each conversation starts a fresh history. Test tokens never enter
+the index. The harness checks the learned suffixes after both writes and
+all queried corrections after the update against RAM and SQLite.
+
+The plain condition joins utterances with newlines. The labeled condition
+prefixes each utterance with its speaker and a colon. Both have the same
+token budget. Labels consume tokens, so the two conditions cover different
+amounts of dialogue. They do not isolate the effect of adding a label to
+the exact same content. These are task-oriented dialogues, a narrower
+sample than unrestricted chat. No model generation is timed.
+
+```sh
+work=$(mktemp -d)
+root=https://raw.githubusercontent.com/budzianowski/multiwoz/fe0c8e65cfcd8462bd33c86e35f21addc84ca82b/data/MultiWOZ_2.2
+for split in train test; do
+  curl -fsSL --proto '=https' -o "$work/$split.json" "$root/$split/dialogues_001.json"
+done
+curl -fsSL --proto '=https' -o "$work/tokenizer.json" \
+  https://huggingface.co/mlx-community/pplx-decider-v1.1-27b-4bit/resolve/66383f28b37637658b02b8e82b1029598b138642/tokenizer.json
+uv run bench/prepare_dialogue.py "$work/tokenizer.json" "$work"
+for mode in short refresh; do
+  cargo build --locked --release --features "disk,turso-$mode" --example backend_compare
+  for fixture in "$work"/plain?.json "$work"/roles?.json; do
+    target/release/examples/backend_compare "$fixture"
+  done
+done
+```
+
+### Dialogue results
+
+Each row pools 12 measured rounds per cohort for 36 rounds, following
+three warmups per cohort. Repeated timings on the same text are not
+independent corpus samples. The last column takes the median of within-round
+sums. RAM and Turso rotate order alongside SQLite within each executable.
+The two Turso variants run in separate executables.
+
+| Text | Path | Initial load ms | Update µs | 4,096 reads µs | Update + reads µs |
+|---|---|---:|---:|---:|---:|
+| Plain | RAM in short run | 0.987 | 276.2 | 209.4 | 496.6 |
+| Plain | Turso short | 35.282 | 448.4 | 152.4 | 606.0 |
+| Plain | RAM in refresh run | 0.967 | 270.3 | 205.1 | 490.6 |
+| Plain | Turso refresh | 35.528 | 420.9 | 267.3 | 700.2 |
+| Labeled | RAM in short run | 0.929 | 248.9 | 174.3 | 428.7 |
+| Labeled | Turso short | 32.253 | 432.3 | 142.4 | 571.1 |
+| Labeled | RAM in refresh run | 0.905 | 247.2 | 177.9 | 434.9 |
+| Labeled | Turso refresh | 32.898 | 405.3 | 248.2 | 670.3 |
+
+The short index won 72/72 read batches against RAM. Plain refresh won
+0/72. RAM won all 144 comparisons for initial construction, isolated updates
+and update plus reads. Both Turso configurations beat SQLite in all paired
+update-plus-read rounds. The short index accelerates repeated reads of a
+resident snapshot. Keep RAM as the general default.
+
+Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=4.75 swap=476.19M canary=skipped powermode=2(high) ane=ok`

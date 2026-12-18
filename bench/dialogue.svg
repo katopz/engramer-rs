@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="278" viewBox="0 0 780 278" role="img" aria-labelledby="title desc">
+<title id="title">MultiWOZ dialogue, median latency in microseconds</title><desc id="desc">Turso short wins read batches. RAM wins when the update is included. Lower is better.</desc>
+<rect width="780" height="278" rx="12" fill="#101b2e"/><g fill="#f8fafc" font-family="system-ui,sans-serif" font-size="14"><text x="24" y="32" font-size="18" font-weight="bold">Dialogue · median µs · lower is better</text>
+<rect x="534" y="19" width="12" height="12" fill="#60c4ff"/><text x="552" y="31">RAM</text>
+<rect x="619" y="19" width="12" height="12" fill="#50dfa5"/><text x="637" y="31">Turso short</text>
+<text x="24" y="75">Plain · 4,096 reads</text>
+<rect x="212" y="54" width="163.3" height="13" rx="3" fill="#60c4ff"/><text x="383.3" y="66">209.4</text>
+<rect x="212" y="74" width="118.9" height="13" rx="3" fill="#50dfa5"/><text x="338.9" y="86">152.4</text>
+<text x="24" y="129">Labeled · 4,096 reads</text>
+<rect x="212" y="108" width="136.0" height="13" rx="3" fill="#60c4ff"/><text x="356.0" y="120">174.3</text>
+<rect x="212" y="128" width="111.1" height="13" rx="3" fill="#50dfa5"/><text x="331.1" y="140">142.4</text>
+<text x="24" y="183">Plain · update + reads</text>
+<rect x="212" y="162" width="387.3" height="13" rx="3" fill="#60c4ff"/><text x="607.3" y="174">496.6</text>
+<rect x="212" y="182" width="472.7" height="13" rx="3" fill="#50dfa5"/><text x="692.7" y="194">606.0</text>
+<text x="24" y="237">Labeled · update + reads</text>
+<rect x="212" y="216" width="334.4" height="13" rx="3" fill="#60c4ff"/><text x="554.4" y="228">428.7</text>
+<rect x="212" y="236" width="445.5" height="13" rx="3" fill="#50dfa5"/><text x="665.5" y="248">571.1</text>
+</g></svg>

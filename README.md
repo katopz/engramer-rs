@@ -108,6 +108,12 @@ lookups in 148 µs on Rust source and 185 µs on documentation. RAM took
 round. The optional index uses up to 4 MiB of extra slot storage per
 snapshot generation, with unchanged shards shared between readers.
 
+On [held-out MultiWOZ dialogues](bench/README.md#held-out-dialogue),
+`turso-short` won all 72 read batches against RAM. Including the update
+reversed every result. Each read batch contains 4,096 lookups.
+
+![Dialogue latency for RAM and Turso short](bench/dialogue.svg)
+
 ## Runtime integration
 
 - Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`.

@@ -69,3 +69,10 @@ Issue 008 closed with fixture support in `9795254` and adaptive shard
 indexes in `ef82d2a`. The [corpus comparison](../bench/README.md#held-out-token-lookup)
 supersedes the synthetic result for default selection. Keep RAM as default
 and use `turso-short` selectively for persistent short-context reads.
+
+## Dialogue evaluation
+
+Commit `8fb9172` closes issue 009. Multi-document fixtures preserve
+conversation boundaries. The [MultiWOZ results](../bench/README.md#held-out-dialogue)
+support the short index for repeated reads of persistent snapshots.
+RAM retains the default for mixed writes and reads.
