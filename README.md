@@ -89,6 +89,17 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 
 The host supplies tokenization, Unicode normalization, embeddings and model execution. Keep tokenizer identity consistent across the model, prompt index and memory.
 
+## Choosing storage
+
+Use the in-memory default for speed when counts need no persistence.
+For new persistent stores with one writer and room for a serving snapshot,
+start with `--features turso-refresh`. Use `disk` for existing SQLite files,
+Python interoperability or lazy access to indexes larger than RAM.
+
+In the [live backend comparison](bench/README.md#live-backend-comparison),
+one small update and 4,096 lookups took 0.492 ms in RAM, 0.669 ms with
+Turso and 25.675 ms with SQLite. The Turso path serves reads from RAM.
+
 ## Runtime integration
 
 - Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`.
@@ -98,20 +109,20 @@ The host supplies tokenization, Unicode normalization, embeddings and model exec
 
 ## Turso and parallel scoring
 
-Enable `turso` for native Rust persistence alongside the existing SQLite
+Enable `turso-refresh` for native Rust persistence alongside the existing SQLite
 backend. Use a trusted local directory and one writer. The new file is
 `engramer.turso`. It uses ordinary rowid tables and leaves
 `engramer.sqlite3` untouched. There is no automatic migration.
 
 ```rust,no_run
-# #[cfg(feature = "turso")]
+# #[cfg(feature = "turso-refresh")]
 # async fn demo(dir: &std::path::Path, docs: &[Vec<u32>], prefixes: &[Vec<u32>], scores: &mut [f32]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use engramer::{Config, generation::Processor, turso_store::TursoStore};
 
 let cfg = Config { vocab: 128, min: 1, max: 5, min_count: 1, l1: 0.001 };
 let mut store = TursoStore::create(dir, cfg).await?;
 store.update(docs).await?;
-let snapshot = store.snapshot().await?;
+let snapshot = store.refresh().await?;
 let processor = Processor::suffix(&snapshot, 0.75)?;
 processor.apply_batch_parallel(prefixes, scores, 128)?;
 # Ok(())
@@ -129,8 +140,8 @@ score updates, workers share the existing correction slices. Turso reads
 and snapshot construction allocate and copy data. `snapshot()` always
 reads all counts. For lazy reads of a larger-than-RAM table use `disk`.
 
-With `turso-refresh`, replace the snapshot line above with
-`let snapshot = store.refresh().await?;`. Keep one writer per database.
+With the smaller feature set `turso`, use `store.snapshot().await?` instead.
+For incremental refresh, keep one writer per database.
 After the first scan, unchanged refreshes return the same `Arc<Memory>`.
 After updates, the writer reads changed suffixes and rebuilds only affected
 shards. More than 1,024 distinct pending suffixes trigger a full reload.

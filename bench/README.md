@@ -310,3 +310,43 @@ replaced shards alive. Peak resident memory was not measured.
 
 Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
 `PROVENANCE: power=AC Power load=4.71 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Live backend comparison
+
+[Recorded nanoseconds](backend_compare.txt) · [Release harness](../examples/backend_compare.rs)
+
+```sh
+cargo run --locked --release --features disk,turso-refresh --example backend_compare
+```
+
+The default stays in memory. For a new persistent store with a RAM-resident
+index, prefer Turso. SQLite remains the lazy and Python-compatible option.
+Neither optional backend replaces the other's file format.
+
+| Path | Initial update to ready | Six changed suffixes to ready | 4,096 reads | Small update + reads |
+| --- | ---: | ---: | ---: | ---: |
+| Online + snapshot | 0.982 ms | 0.337 ms | 0.158 ms | 0.492 ms |
+| SQLite live | 69.505 ms | 0.772 ms | 24.766 ms | 25.675 ms |
+| Turso + refresh | 48.015 ms | 0.379 ms | 0.227 ms | 0.669 ms |
+
+Each column reports a median. The last column sums the two measured
+intervals within each round before taking the median. Turso won that
+comparison against SQLite 12/12 times and against RAM 0/12 times.
+Standalone `Memory::fit` took 0.811 ms for the initial static index.
+
+Three warmups precede 12 rounds with rotating arm order. Each starts with
+fresh stores. Setup, schema creation and cleanup are excluded. The initial
+document has 4,096 distinct tokens and produces 12,282 suffixes. A second
+four-token document changes six suffixes. Timings include the persistent
+commit and any snapshot construction required to serve the update. RAM
+keeps volatile counts. SQLite materializes corrections and queries them
+through its reader. Turso persists counts and serves a sharded RAM snapshot.
+The results compare the shipped APIs with their own defaults. They do
+not isolate engine throughput or establish equal crash durability.
+
+Queries split evenly between three-, two-, one-token matches and misses.
+Every stored suffix is checked after each write and all query results are
+compared outside the timed intervals. The benchmark excludes model decoding.
+
+Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=4.33 swap=476.19M canary=skipped powermode=2(high) ane=ok`

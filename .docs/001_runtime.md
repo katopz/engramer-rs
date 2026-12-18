@@ -47,3 +47,10 @@ reads and fits succeed. Rollback, threshold changes, fallback, invalid
 suffixes, restart, tensor export and reader isolation are covered by
 [store tests](../tests/turso_store.rs). The [paired benchmark](../bench/README.md#turso-refresh)
 shows faster rebuilds and a lookup penalty. Full snapshots remain available.
+
+## Storage selection
+
+Commit `2b77152` resolves issue 006. The [live comparison](../bench/README.md#live-backend-comparison)
+keeps the in-memory default and selects Turso refresh as the recommended
+path for new persistent stores with a single writer and a RAM-resident index.
+The SQLite API and on-disk compatibility remain unchanged.
