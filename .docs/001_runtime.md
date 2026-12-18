@@ -76,3 +76,10 @@ Commit `8fb9172` closes issue 009. Multi-document fixtures preserve
 conversation boundaries. The [MultiWOZ results](../bench/README.md#held-out-dialogue)
 support the short index for repeated reads of persistent snapshots.
 RAM retains the default for mixed writes and reads.
+
+## Repeated reads in RAM
+
+Commit `586f160` resolves issue 010. RAM snapshots and Turso shards
+share the same exact short-key index. The [paired comparison](../bench/README.md#short-index-for-ram-snapshots)
+keeps RAM preparation explicit because a single documentation batch
+did not recover its construction cost. The Cargo default remains unchanged.

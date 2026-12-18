@@ -541,3 +541,48 @@ resident snapshot. Keep RAM as the general default.
 
 Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
 `PROVENANCE: power=AC Power load=4.75 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Short index for RAM snapshots
+
+[Raw nanoseconds](ram_short.txt) · [Release harness](../examples/ram_short.rs) · [Shared index](../src/short.rs)
+
+The optional `ram-short` feature adds no runtime dependencies. It reuses
+the exact index from Turso without a database. Call `prepare_short_index()`
+on a frozen single-table snapshot. Repeated calls reuse a successful index.
+Empty, split or unsupported tables retain normal lookup. The packed table
+is limited to 262,144 slots of 16 bytes. An occupied probe window falls
+back to the original hash index. Correction values remain in their original
+buffer. Preparing the index does allocate memory.
+
+| Held-out stream | Prepare µs | Ordinary µs | Indexed µs | Prepare + indexed µs | Wins including preparation |
+|---|---:|---:|---:|---:|---:|
+| Documentation | 112.0 | 193.7 | 105.8 | 217.7 | 0/32 |
+| Rust | 63.2 | 205.5 | 77.9 | 141.6 | 32/32 |
+| Dialogue, plain | 71.5 | 202.2 | 90.2 | 162.7 | 96/96 |
+| Dialogue, labeled | 64.4 | 176.8 | 74.3 | 140.1 | 96/96 |
+
+The indexed snapshot won 256/256 warmed batches of 4,096 lookups. Adding
+preparation to one warmed batch reversed the documentation result. Keep
+preparation explicit. The sum is calculated per pair before taking the
+median. It excludes creation of the ordinary snapshot, which both paths
+require. This benchmark measures neither cold-cache latency nor generation.
+
+Use the [technical](#held-out-token-lookup) and [dialogue](#held-out-dialogue)
+preparation commands in the same work directory. The example uses the
+`tensors` feature for the fixture JSON reader only.
+
+```sh
+cargo run --locked --release --features ram-short,tensors --example ram_short -- \
+  "$work/docs.json" "$work/rust.json" "$work/plain0.json" "$work/roles0.json" \
+  "$work/roles1.json" "$work/plain1.json" "$work/plain2.json" "$work/roles2.json"
+```
+
+For each of eight fixtures, two snapshots come from identical counts
+after the update. The harness alternates build assignment and read order,
+checks all training and update suffixes and held-out queries for equality,
+discards four warmups and records 32 pairs. Both arms use the same executable.
+The earlier storage comparisons use ordinary RAM and separate benchmark
+runs. Their values should not be combined into paired ratios here.
+
+Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=5.33 swap=476.19M canary=skipped powermode=2(high) ane=ok`

@@ -81,6 +81,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
+| `ram-short` feature | Prepare a short suffix index on a frozen RAM snapshot without adding dependencies. |
 | `turso-short` feature | Choose direct or packed short suffix lookup per refreshed shard. Includes `turso-refresh`. |
 | `turso-refresh` feature | Reuse immutable shards across updates from one Turso writer. Includes `turso`. |
 | `turso` feature | Persist uniform counts in a separate Turso database and build a shared serving snapshot. Includes `parallel-apply`. |
@@ -91,6 +92,26 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 The host supplies tokenization, Unicode normalization, embeddings and model execution. Keep tokenizer identity consistent across the model, prompt index and memory.
 
 ## Choosing storage
+
+For repeated reads from a RAM snapshot, enable `ram-short` and call
+`prepare_short_index()` once before sharing the snapshot. It returns
+`false` when the index cannot be built. Lookup remains exact either way.
+
+```rust
+# #[cfg(feature = "ram-short")]
+# {
+let mut memory = engramer::Memory::fit(&[vec![1, 2, 3, 4]], 8, 1, 3, 0.001)?;
+assert!(memory.prepare_short_index());
+assert_eq!(memory.lookup(&[1, 2, 3])[0].0, 4);
+# }
+# Ok::<(), String>(())
+```
+
+[RAM measurements](bench/README.md#short-index-for-ram-snapshots) cover
+preparation and read costs. The index uses up to 4 MiB of extra slot
+storage. Use a single frozen table, such as `Online::snapshot()`. Parallel
+fits split across multiple tables keep ordinary lookup. The Turso comparisons
+below use the ordinary RAM baseline.
 
 Use the in-memory default for speed when counts need no persistence.
 For new persistent stores with one writer and room for a serving snapshot,
