@@ -33,3 +33,7 @@ The exclusive run reported 0% processor load, 17,232,416 KiB free and 23,635,148
 Commit `689cade` borrows SQLite blobs and skips impossible suffixes. See the
 [paired lookup measurements](../bench/README.md#sqlite-lookup-latency)
 and [Turso SQL probes](../bench/README.md#turso-compatibility).
+
+## Turso snapshots and parallel scoring
+
+Commit `1586bdd` adds a separate native rowid store and parallel batch scoring. Each update commits counts. Readers choose when to replace a frozen snapshot. [Measurements](../bench/README.md#parallel-scoring-from-a-turso-snapshot) cover warmed scoring with a resident four-worker pool. Loading the snapshot still requires copying and allocation.
