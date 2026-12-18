@@ -9,6 +9,7 @@ parallel-fit = []
 tensors=["dep:safetensors","dep:serde_json"]
 disk=["dep:rusqlite","dep:serde_json"]
 lora=["dep:nalgebra"]
+turso-refresh = ["turso"]
 parallel-apply = ["dep:rayon"]
 turso = ["dep:turso", "dep:tokio", "parallel-apply"]
 [dependencies]
@@ -43,3 +44,7 @@ required-features = ["turso"]
 [[example]]
 name = "turso_batch"
 required-features = ["turso"]
+
+[[example]]
+name = "turso_refresh"
+required-features = ["turso-refresh"]

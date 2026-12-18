@@ -64,7 +64,27 @@ impl Config {
 }
 pub struct Memory {
     config: Config,
-    tables: Vec<Table>,
+    tables: Tables,
+}
+
+enum Tables {
+    Orders(Vec<Table>),
+    #[cfg(feature = "turso-refresh")]
+    Shared(turso_store::Shards),
+}
+impl Tables {
+    fn iter(&self) -> impl Iterator<Item = &Table> {
+        let len = match self {
+            Self::Orders(v) => v.len(),
+            #[cfg(feature = "turso-refresh")]
+            Self::Shared(v) => v.len(),
+        };
+        (0..len).map(|i| match self {
+            Self::Orders(v) => &v[i],
+            #[cfg(feature = "turso-refresh")]
+            Self::Shared(v) => &*v[i],
+        })
+    }
 }
 // Each table owns a contiguous correction buffer. The index stores only
 // nonempty ranges, preserving fallback through uninformative contexts.
@@ -143,7 +163,7 @@ impl Online {
         )?;
         Ok(Memory {
             config: self.config,
-            tables: vec![table],
+            tables: Tables::Orders(vec![table]),
         })
     }
 }
@@ -253,10 +273,16 @@ impl Memory {
                 }
                 Ok(tables)
             })?;
-            return Ok(Self { config, tables });
+            return Ok(Self {
+                config,
+                tables: Tables::Orders(tables),
+            });
         }
         let tables = vec![fit_table(docs, config)?];
-        Ok(Self { config, tables })
+        Ok(Self {
+            config,
+            tables: Tables::Orders(tables),
+        })
     }
     pub fn len(&self) -> usize {
         self.tables.iter().map(|t| t.index.len()).sum()
@@ -269,12 +295,13 @@ impl Memory {
     }
     pub fn lookup(&self, ids: &[u32]) -> &[(u32, f32)] {
         for n in (self.config.min..=ids.len().min(self.config.max)).rev() {
-            let table = &self.tables[if self.tables.len() == 1 {
-                0
-            } else {
-                n - self.config.min
-            }];
-            if let Some(range) = table.index.get(&ids[ids.len() - n..]) {
+            let key = &ids[ids.len() - n..];
+            let table = match &self.tables {
+                Tables::Orders(v) => &v[if v.len() == 1 { 0 } else { n - self.config.min }],
+                #[cfg(feature = "turso-refresh")]
+                Tables::Shared(v) => &*v[turso_store::shard(key)],
+            };
+            if let Some(range) = table.index.get(key) {
                 return &table.values[range.clone()];
             }
         }

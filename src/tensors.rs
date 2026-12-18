@@ -144,7 +144,7 @@ impl Memory {
         }
         Ok(Self {
             config,
-            tables: vec![table],
+            tables: super::Tables::Orders(vec![table]),
         })
     }
 }

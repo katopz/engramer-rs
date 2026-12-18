@@ -5,6 +5,11 @@ use std::{fs, path::Path};
 use turso::{Builder, Connection, transaction::TransactionBehavior};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+#[cfg(feature = "turso-refresh")]
+mod refresh;
+#[cfg(feature = "turso-refresh")]
+pub(super) use refresh::{Shards, shard};
+
 const FILE: &str = "engramer.turso";
 const SCHEMA: &str = "
 CREATE TABLE engramer_config (
@@ -21,6 +26,8 @@ CREATE TABLE counts (
 pub struct TursoStore {
     conn: Connection,
     config: Config,
+    #[cfg(feature = "turso-refresh")]
+    cache: Option<refresh::Cache>,
 }
 
 impl TursoStore {
@@ -51,7 +58,12 @@ impl TursoStore {
         tx.execute("INSERT INTO engramer_config VALUES(1,?,?,?,?,?)", args)
             .await?;
         tx.commit().await?;
-        Ok(Self { conn, config })
+        Ok(Self {
+            conn,
+            config,
+            #[cfg(feature = "turso-refresh")]
+            cache: None,
+        })
     }
 
     pub async fn open(dir: impl AsRef<Path>) -> Result<Self> {
@@ -78,7 +90,12 @@ impl TursoStore {
             min_count: row.get::<i64>(5)?.try_into()?,
         };
         config.validate()?;
-        Ok(Self { conn, config })
+        Ok(Self {
+            conn,
+            config,
+            #[cfg(feature = "turso-refresh")]
+            cache: None,
+        })
     }
 
     pub fn config(&self) -> Config {
@@ -99,7 +116,7 @@ impl TursoStore {
         {
             let mut add = tx.prepare("INSERT INTO counts VALUES(?,?,?) ON CONFLICT(key,token) DO UPDATE SET n=n+excluded.n").await?;
             let mut bytes = Vec::new();
-            for (key, hist) in batch.counts {
+            for (key, hist) in &batch.counts {
                 bytes.clear();
                 bytes.extend(key.iter().flat_map(|id| id.to_le_bytes()));
                 for (token, count) in hist.entries() {
@@ -107,6 +124,14 @@ impl TursoStore {
                         .await?;
                 }
             }
+        }
+        // Mark before awaiting commit. Cancellation or a failed commit can
+        // cause a redundant read, but can never hide a committed update.
+        #[cfg(feature = "turso-refresh")]
+        if let Some(cache) = &mut self.cache
+            && !cache.track(batch.counts)
+        {
+            self.cache = None;
         }
         tx.commit().await?;
         Ok(())
@@ -116,32 +141,14 @@ impl TursoStore {
     /// Counts below min_count stay on disk and can become active on later updates.
     pub async fn snapshot(&self) -> Result<Memory> {
         let c = self.config;
-        let mut rows = self
-            .conn
-            .query("SELECT key, token, n FROM counts", ())
-            .await?;
         let mut counts = Counts::new();
-        let mut key = Vec::new();
-        while let Some(row) = rows.next().await? {
-            let bytes = row.get::<Vec<u8>>(0)?;
-            let (chunks, tail) = bytes.as_chunks::<4>();
-            if !tail.is_empty() || !(c.min..=c.max).contains(&chunks.len()) {
-                return Err("invalid stored suffix length".into());
+        self.scan(|key, id, n| match counts.get_mut(key.as_slice()) {
+            None => {
+                counts.insert(std::mem::take(key), Histogram::One(id, n));
             }
-            key.clear();
-            key.extend(chunks.iter().copied().map(u32::from_le_bytes));
-            let id = u32::try_from(row.get::<i64>(1)?)?;
-            let n = u64::try_from(row.get::<i64>(2)?)?;
-            if n == 0 || id >= c.vocab || key.iter().any(|&t| t >= c.vocab) {
-                return Err("invalid stored transition".into());
-            }
-            match counts.get_mut(key.as_slice()) {
-                None => {
-                    counts.insert(std::mem::take(&mut key), Histogram::One(id, n));
-                }
-                Some(hist) => hist.add_count(id, n),
-            }
-        }
+            Some(hist) => hist.add_count(id, n),
+        })
+        .await?;
         let mut eligible = false;
         for hist in counts.values() {
             let total = hist
@@ -157,7 +164,32 @@ impl TursoStore {
         };
         Ok(Memory {
             config: c,
-            tables: vec![table],
+            tables: super::Tables::Orders(vec![table]),
         })
+    }
+
+    async fn scan(&self, mut visit: impl FnMut(&mut Vec<u32>, u32, u64)) -> Result<()> {
+        let c = self.config;
+        let mut rows = self
+            .conn
+            .query("SELECT key, token, n FROM counts", ())
+            .await?;
+        let mut key = Vec::new();
+        while let Some(row) = rows.next().await? {
+            let bytes = row.get::<Vec<u8>>(0)?;
+            let (chunks, tail) = bytes.as_chunks::<4>();
+            if !tail.is_empty() || !(c.min..=c.max).contains(&chunks.len()) {
+                return Err("invalid stored suffix length".into());
+            }
+            key.clear();
+            key.extend(chunks.iter().copied().map(u32::from_le_bytes));
+            let id = u32::try_from(row.get::<i64>(1)?)?;
+            let n = u64::try_from(row.get::<i64>(2)?)?;
+            if n == 0 || id >= c.vocab || key.iter().any(|&t| t >= c.vocab) {
+                return Err("invalid stored transition".into());
+            }
+            visit(&mut key, id, n);
+        }
+        Ok(())
     }
 }

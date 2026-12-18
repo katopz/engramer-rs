@@ -127,9 +127,18 @@ async fn failed_write_rolls_back_entire_batch() -> Result<()> {
         .await?;
     drop((conn, db));
     let mut store = TursoStore::open(&dir.0).await?;
+    #[cfg(feature = "turso-refresh")]
+    let old = store.refresh().await?;
     assert!(store.update(&[vec![3, 4], vec![1, 2]]).await.is_err());
     store.update(&[vec![5, 6]]).await?;
     let memory = store.snapshot().await?;
+    #[cfg(feature = "turso-refresh")]
+    {
+        let current = store.refresh().await?;
+        assert!(current.lookup(&[3]).is_empty());
+        assert_eq!(current.lookup(&[5]), memory.lookup(&[5]));
+        assert!(old.lookup(&[5]).is_empty());
+    }
     assert!(memory.lookup(&[3]).is_empty());
     assert_eq!(memory.lookup(&[5]).len(), 1);
     Ok(())
@@ -180,6 +189,109 @@ async fn malformed_suffix_is_not_published() -> Result<()> {
     conn.execute("INSERT INTO counts VALUES(X'00',1,1)", ())
         .await?;
     drop((conn, db));
+    #[cfg(feature = "turso-refresh")]
+    assert!(TursoStore::open(&dir.0).await?.refresh().await.is_err());
     assert!(TursoStore::open(&dir.0).await?.snapshot().await.is_err());
+    Ok(())
+}
+
+#[cfg(feature = "turso-refresh")]
+#[tokio::test]
+async fn refresh_preserves_fallback_and_shares_unmodified_rows() -> Result<()> {
+    use std::sync::Arc;
+    let dir = Fixture::new("refresh");
+    let mut db = TursoStore::create(
+        &dir.0,
+        Config {
+            vocab: 2,
+            min_count: 2,
+            max: 2,
+            l1: 0.05,
+            ..config()
+        },
+    )
+    .await?;
+    let empty = db.refresh().await?;
+    assert!(empty.is_empty());
+    assert!(Arc::ptr_eq(&empty, &db.refresh().await?));
+    db.update(&[vec![1, 0, 1]]).await?;
+    assert!(db.refresh().await?.is_empty());
+    db.update(&[vec![1, 0, 1], vec![0, 1], vec![0, 1]]).await?;
+    let old = db.refresh().await?;
+    assert_eq!(old.lookup(&[1, 0]).len(), 1);
+    assert!(!old.lookup(&[1]).is_empty());
+    db.update(&[vec![1, 0, 0], vec![1, 0, 0]]).await?;
+    let new = db.refresh().await?;
+    let full = db.snapshot().await?;
+    assert_eq!((new.len(), new.nnz()), (full.len(), full.nnz()));
+    assert!(std::ptr::eq(new.lookup(&[0]), new.lookup(&[1, 0])));
+    assert!(!new.lookup(&[0]).is_empty());
+    assert_ne!(new.lookup(&[0]), old.lookup(&[1, 0]));
+    assert_eq!(new.lookup(&[1, 0]), full.lookup(&[1, 0]));
+    assert!(Arc::ptr_eq(&new, &db.refresh().await?));
+    db.invalidate();
+    let reloaded = db.refresh().await?;
+    assert!(!Arc::ptr_eq(&new, &reloaded));
+    assert_eq!(new.lookup(&[1, 0]), reloaded.lookup(&[1, 0]));
+    Ok(())
+}
+
+#[cfg(feature = "turso-refresh")]
+#[tokio::test]
+async fn incremental_rebuild_matches_full_across_commits() -> Result<()> {
+    let dir = Fixture::new("refresh-parity");
+    let mut db = TursoStore::create(
+        &dir.0,
+        Config {
+            vocab: 2048,
+            max: 3,
+            ..config()
+        },
+    )
+    .await?;
+    let first = vec![(0..1500u32).collect::<Vec<_>>()];
+    db.refresh().await?;
+    db.update(&first).await?;
+    let baseline = db.refresh().await?;
+    assert_eq!(baseline.len(), 4494);
+    let untouched = baseline.lookup(&[1000]);
+    assert_eq!(untouched.len(), 1);
+    for i in 0..8 {
+        db.update(&[vec![1, 2, 3, 100 + i]]).await?;
+        db.update(&[vec![1, 2, 3, 100 + i]]).await?;
+        let refreshed = db.refresh().await?;
+        let full = db.snapshot().await?;
+        assert!(std::ptr::eq(untouched, refreshed.lookup(&[1000])));
+        assert_eq!((refreshed.len(), refreshed.nnz()), (full.len(), full.nnz()));
+        for end in 1..1500 {
+            for n in 1..=end.min(3) {
+                let key = &first[0][end - n..end];
+                assert_eq!(refreshed.lookup(key), full.lookup(key));
+            }
+        }
+        #[cfg(feature = "tensors")]
+        {
+            use safetensors::SafeTensors;
+            let a = refreshed.to_safetensors(None)?;
+            let b = full.to_safetensors(None)?;
+            let a = SafeTensors::deserialize(&a)?;
+            let b = SafeTensors::deserialize(&b)?;
+            assert_eq!(a.len(), b.len());
+            for (name, t) in b.tensors() {
+                let other = a.tensor(&name)?;
+                assert_eq!(other.shape(), t.shape());
+                assert_eq!(other.dtype(), t.dtype());
+                assert_eq!(other.data(), t.data());
+            }
+        }
+    }
+    assert_eq!(baseline.lookup(&[1, 2, 3]).len(), 1);
+    let expected = db.snapshot().await?;
+    drop(db);
+    let mut db = TursoStore::open(&dir.0).await?;
+    assert_eq!(
+        db.refresh().await?.lookup(&[1, 2, 3]),
+        expected.lookup(&[1, 2, 3])
+    );
     Ok(())
 }
