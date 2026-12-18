@@ -586,3 +586,58 @@ runs. Their values should not be combined into paired ratios here.
 
 Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
 `PROVENANCE: power=AC Power load=5.33 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## First use of the RAM index
+
+[Raw timings](ram_first.txt) · [Harness](../examples/ram_short.rs) · [Implementation](../src/short.rs)
+
+The earlier [RAM comparison](#short-index-for-ram-snapshots) added preparation
+time to a warmed lookup measurement. This run times preparation and the
+first 4,096 queries together, before parity checks touch either snapshot.
+Both snapshots already exist when the timer starts. This measures first
+use of a new snapshot, without flushing hardware caches.
+
+| Workload | Old preparation µs | New preparation µs | First ordinary µs | First including preparation µs | Warm ordinary µs | Warm indexed µs |
+|---|---:|---:|---:|---:|---:|---:|
+| Documentation | 112.4 | 92.6 | 187.8 | 200.6 | 187.0 | 104.0 |
+| Rust | 63.2 | 50.8 | 201.5 | 125.8 | 199.8 | 71.6 |
+| Plain dialogue | 72.3 | 59.8 | 200.6 | 146.6 | 198.9 | 87.2 |
+| Labeled dialogue | 65.6 | 53.1 | 175.2 | 126.2 | 175.6 | 71.7 |
+
+All columns use medians. Only the first numeric column comes from the
+old binary. Preparation dropped 17–20% across these fixtures. In the new
+binary, the indexed path won 7/64 first batches on documentation and
+448/448 across Rust and dialogue. It won 512/512 warmed batches. Keep
+preparation explicit for repeated use. The 4 MiB slot limit is unchanged.
+An unsupported key can now cause temporary slots to be allocated and
+discarded during validation. The original table remains usable.
+
+Use the eight inputs from the RAM comparison. Build the same harness
+twice, with `src/short.rs` from `d39580a` for the baseline and the new
+version for the trial. Use a disposable checkout for the baseline.
+
+```sh
+cargo build --locked --release --features ram-short,tensors --example ram_short
+# Save the two executables as "$work/base" and "$work/trial".
+for arm in base trial trial base; do
+  for fixture in docs rust plain0 roles0 roles1 plain1 plain2 roles2; do
+    "$work/$arm" "$work/$fixture.json"
+  done
+done
+```
+
+Each binary discards four warmups per fixture and records 32 pairs per
+invocation. Construction order and timed read order are independently
+balanced. Each pair checks stored suffixes and held-out queries before
+the warmed measurement. Comparisons between binaries are descriptive.
+The within-binary ordinary and indexed read samples are paired.
+
+Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=4.19 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+A second run compared linear probing with a discarded odd stride derived
+from bits 24 and up of the multiplicative hash, masked to the table size
+and ORed with one. The stride increased median warmed lookup time in
+each group. The shipped implementation keeps linear probing. See
+[probe timings](ram_stride.txt), with the same machine and memory state.
+`PROVENANCE: power=AC Power load=3.46 swap=476.19M canary=skipped powermode=2(high) ane=ok`

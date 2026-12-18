@@ -83,3 +83,7 @@ Commit `586f160` resolves issue 010. RAM snapshots and Turso shards
 share the same exact short-key index. The [paired comparison](../bench/README.md#short-index-for-ram-snapshots)
 keeps RAM preparation explicit because a single documentation batch
 did not recover its construction cost. The Cargo default remains unchanged.
+
+## RAM index construction
+
+Commit `261dcd7` closes issue 011. Both index builders validate widths during insertion. The [first-use comparison](../bench/README.md#first-use-of-the-ram-index) retains explicit preparation and linear probing.

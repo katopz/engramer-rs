@@ -107,8 +107,9 @@ assert_eq!(memory.lookup(&[1, 2, 3])[0].0, 4);
 # Ok::<(), String>(())
 ```
 
-[RAM measurements](bench/README.md#short-index-for-ram-snapshots) cover
-preparation and read costs. The index uses up to 4 MiB of extra slot
+[First-use measurements](bench/README.md#first-use-of-the-ram-index) include
+preparation and the first 4,096 lookups. The index paid for itself on
+Rust and dialogue within one batch. Documentation needed reuse. The index uses up to 4 MiB of extra slot
 storage. Use a single frozen table, such as `Online::snapshot()`. Parallel
 fits split across multiple tables keep ordinary lookup. The Turso comparisons
 below use the ordinary RAM baseline.
