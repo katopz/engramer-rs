@@ -233,12 +233,26 @@ impl Memory {
         max: usize,
         l1: f64,
     ) -> Result<Self, String> {
+        Self::fit_with(docs, vocab, min, max, l1, 1)
+    }
+    /// The mass-balance fit at a caller-chosen count floor (`fit` is this
+    /// with `min_count = 1`). Additive for the reflex i146 corrections
+    /// lane: singleton contexts compile to a constant uniform-weight row,
+    /// which is prior noise, not a correction.
+    pub fn fit_with(
+        docs: &[Vec<u32>],
+        vocab: u32,
+        min: usize,
+        max: usize,
+        l1: f64,
+        min_count: u64,
+    ) -> Result<Self, String> {
         let config = Config {
             vocab,
             min,
             max,
             l1,
-            min_count: 1,
+            min_count,
         };
         config.validate()?;
         #[cfg(feature = "parallel-fit")]
