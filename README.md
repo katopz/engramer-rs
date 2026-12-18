@@ -81,6 +81,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
+| `turso-refresh` feature | Reuse immutable shards across updates from one Turso writer. Includes `turso`. |
 | `turso` feature | Persist uniform counts in a separate Turso database and build a shared serving snapshot. Includes `parallel-apply`. |
 | `parallel-apply` feature | Apply corrections to disjoint score rows using Rayon with any in-memory snapshot. |
 | `disk` feature | Query static snapshots with `SsdMemory` or incrementally refit changed suffixes with `OnlineMemory`. Token-only writes omit the tokenizer hash. |
@@ -125,9 +126,17 @@ Use the same token vocabulary across updates. Each count must fit a signed
 
 **Zero-copy scope.** From borrowed token prefixes through lookup to in-place
 score updates, workers share the existing correction slices. Turso reads
-and snapshot construction allocate and copy data. A refresh reads all
-counts and needs RAM for the counts and fitted table, plus any snapshot
-still in service. For lazy reads of a larger-than-RAM table use `disk`.
+and snapshot construction allocate and copy data. `snapshot()` always
+reads all counts. For lazy reads of a larger-than-RAM table use `disk`.
+
+With `turso-refresh`, replace the snapshot line above with
+`let snapshot = store.refresh().await?;`. Keep one writer per database.
+After the first scan, unchanged refreshes return the same `Arc<Memory>`.
+After updates, the writer reads changed suffixes and rebuilds only affected
+shards. More than 1,024 distinct pending suffixes trigger a full reload.
+Readers holding older snapshots keep their shards alive. After external
+count changes, stop the other writer and call `store.invalidate()` before
+refreshing. See the [refresh comparison](bench/README.md#turso-refresh).
 
 For repeated batches, create the Rayon pool once and run the outer scoring
 loop inside `pool.install` as in the [executable example](examples/turso_batch.rs).

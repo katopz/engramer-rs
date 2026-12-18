@@ -272,3 +272,41 @@ no heavy contenders. The optional compute canary was skipped.
 ```text
 PROVENANCE: power=AC Power load=3.59 swap=476.19M canary=skipped powermode=2(high) ane=ok
 ```
+
+## Turso refresh
+
+[Raw pairs](turso_refresh.txt) · [Harness](../examples/turso_refresh.rs)
+
+```sh
+cargo run --locked --release --features turso-refresh --example turso_refresh
+```
+
+One current-thread runtime alternates the order of `snapshot()` and
+`refresh()` on the same committed data. Each mode discards two warmups,
+then measures 16 pairs. The database is warm. Load invalidates the cached
+index before each pair. Delta commits one four-token document affecting
+six suffixes before each pair. Write time is excluded. The harness compares
+all 12,282 suffixes, verifies pointer reuse, times 10,000 unchanged refreshes
+and probes 16,384 three-token prefixes per arm. Raw columns are full build,
+refresh, cached refresh, full lookup and sharded lookup in nanoseconds.
+Ratios are medians of paired ratios.
+
+| Mode | Full | Refresh | Paired gain | Refresh wins | Cached | Full lookup | Sharded lookup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Load | 2.866 ms | 2.609 ms | 1.10× | 16/16 | 4.12 ns | 31.89 ns | 32.70 ns |
+| Delta | 2.930 ms | 33.52 µs | 86.25× | 16/16 | 4.05 ns | 23.19 ns | 32.87 ns |
+
+Choose refresh for frequent small writes. The sharded lookup cost more
+in both modes. A read-heavy workload may favor a full snapshot. These
+measurements exclude model decoding and make no claim about tokens/s.
+
+The loader reuses the final index for temporary histogram offsets and
+holds one scratch histogram per suffix. The published index has 256
+reference-counted shards keyed by final token. Each update tracks at most
+1,024 distinct keys between refreshes. A patch copies surviving rows in
+affected shards while other shards stay shared. A frequent final token
+can concentrate work in one shard. Retaining older generations keeps their
+replaced shards alive. Peak resident memory was not measured.
+
+Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+`PROVENANCE: power=AC Power load=4.71 swap=476.19M canary=skipped powermode=2(high) ane=ok`

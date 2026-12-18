@@ -37,3 +37,13 @@ and [Turso SQL probes](../bench/README.md#turso-compatibility).
 ## Turso snapshots and parallel scoring
 
 Commit `1586bdd` adds a separate native rowid store and parallel batch scoring. Each update commits counts. Readers choose when to replace a frozen snapshot. [Measurements](../bench/README.md#parallel-scoring-from-a-turso-snapshot) cover warmed scoring with a resident four-worker pool. Loading the snapshot still requires copying and allocation.
+
+## Incremental Turso refresh
+
+Commit `a37f16b` resolves issue 005. Enable `turso-refresh` for a
+single writer with frequent small updates. Unchanged refreshes reuse
+the published snapshot. Affected shards are replaced only after all
+reads and fits succeed. Rollback, threshold changes, fallback, invalid
+suffixes, restart, tensor export and reader isolation are covered by
+[store tests](../tests/turso_store.rs). The [paired benchmark](../bench/README.md#turso-refresh)
+shows faster rebuilds and a lookup penalty. Full snapshots remain available.
