@@ -7,6 +7,7 @@ license="MIT"
 default = ["parallel-fit"]
 parallel-fit = []
 ram-short = []
+compact-short = []
 tensors=["dep:safetensors","dep:serde_json"]
 disk=["dep:rusqlite","dep:serde_json"]
 lora=["dep:nalgebra"]

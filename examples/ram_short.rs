@@ -51,6 +51,15 @@ fn main() -> Result<()> {
                 assert!(elapsed > 0);
                 first[arm] = start.elapsed().as_nanos();
             }
+            if i == 0 {
+                eprintln!(
+                    "{} rows={} corrections={} slot_bytes={}",
+                    path.display(),
+                    b.len(),
+                    b.nnz(),
+                    b.short_index_bytes()
+                );
+            }
             for doc in docs.iter().chain([&change]) {
                 for end in 1..doc.len() {
                     for n in 1..=3.min(end) {

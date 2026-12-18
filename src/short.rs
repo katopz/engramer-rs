@@ -51,7 +51,9 @@ pub(crate) struct ShortIndex(Option<Index>);
 
 enum Index {
     Direct(Box<[History]>),
-    Packed(Box<[Packed]>),
+    #[cfg(feature = "compact-short")]
+    Compact(Box<[Slot<u16>]>),
+    Wide(Box<[Slot<u32>]>),
 }
 impl ShortIndex {
     pub(crate) fn build(table: &Table, max_slots: usize) -> Self {
@@ -63,80 +65,74 @@ impl ShortIndex {
         {
             return Self(Some(Index::Direct(rows)));
         }
-        Self(Packed::build(table, max_slots).map(Index::Packed))
+        #[cfg(feature = "compact-short")]
+        if u16::try_from(table.values.len()).is_ok() {
+            return Self(Slot::build(table, max_slots).map(Index::Compact));
+        }
+        Self(Slot::build(table, max_slots).map(Index::Wide))
     }
 }
 
 // Three 21-bit nonzero digits encode the exact suffix including its length.
 // Zero is reserved for an unused slot. A full probe window falls back to
 // the authoritative table, including for keys omitted during construction.
+// The key is accessed by value. Four-byte alignment avoids four padding
+// bytes on the compact representation without taking unaligned references.
 #[derive(Clone, Copy, Default)]
-struct Packed {
+#[repr(C, packed(4))]
+struct Slot<T> {
     key: u64,
-    start: u32,
-    end: u32,
+    bounds: [T; 2],
 }
-impl Packed {
-    fn pack(ids: &[u32]) -> Option<u64> {
-        // Validate as we fill the index. Each ID needs a nonzero 21-bit
-        // digit. Checking the maximum also catches the reserved top value.
-        const MAX: u32 = (1 << 21) - 2;
-        let digit = |id: u32| u64::from(id) + 1;
-        match *ids {
-            [a, b, c] if a.max(b).max(c) <= MAX => {
-                Some((digit(a) << 42) | (digit(b) << 21) | digit(c))
-            }
-            [a, b] if a.max(b) <= MAX => Some((digit(a) << 21) | digit(b)),
-            [a] if a <= MAX => Some(digit(a)),
-            _ => None,
-        }
+fn pack(ids: &[u32]) -> Option<u64> {
+    // Validate as we fill the index. Each ID needs a nonzero 21-bit
+    // digit. Checking the maximum also catches the reserved top value.
+    const MAX: u32 = (1 << 21) - 2;
+    let digit = |id: u32| u64::from(id) + 1;
+    match *ids {
+        [a, b, c] if a.max(b).max(c) <= MAX => Some((digit(a) << 42) | (digit(b) << 21) | digit(c)),
+        [a, b] if a.max(b) <= MAX => Some((digit(a) << 21) | digit(b)),
+        [a] if a <= MAX => Some(digit(a)),
+        _ => None,
     }
-    fn probes(key: u64, len: usize) -> impl Iterator<Item = usize> {
-        let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let start = (hash >> (64 - len.ilog2())) as usize;
-        (0..6.min(len)).map(move |i| (start + i) & (len - 1))
-    }
+}
+fn probes(key: u64, len: usize) -> impl Iterator<Item = usize> {
+    let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let start = (hash >> (64 - len.ilog2())) as usize;
+    (0..6.min(len)).map(move |i| (start + i) & (len - 1))
+}
+impl<T: Copy + Default + TryFrom<usize> + Into<u32>> Slot<T> {
     fn build(table: &Table, max_slots: usize) -> Option<Box<[Self]>> {
         let n = table.index.len();
         if n > max_slots {
             return None;
         }
         let len = (2 * n).next_power_of_two().min(max_slots);
-        let mut lanes = vec![Self::default(); len];
+        let mut rows = vec![Self::default(); len];
         for (ids, r) in &table.index {
-            let key = Self::pack(ids)?;
-            for i in Self::probes(key, len) {
-                if lanes[i].key == 0 {
-                    lanes[i] = Self {
+            let key = pack(ids)?;
+            for i in probes(key, len) {
+                if rows[i].key == 0 {
+                    rows[i] = Self {
                         key,
-                        start: r.start as u32,
-                        end: r.end as u32,
+                        bounds: [T::try_from(r.start).ok()?, T::try_from(r.end).ok()?],
                     };
                     break;
                 }
             }
         }
-        Some(lanes.into_boxed_slice())
+        Some(rows.into_boxed_slice())
     }
-}
-
-impl Table {
-    pub(crate) fn short_lookup(&self, ids: &[u32]) -> Option<&[(u32, f32)]> {
-        let lanes = match self.short.0.as_ref()? {
-            Index::Direct(rows) => {
-                let row = &rows[History::slot(*ids.last()?, rows.len())];
-                return Some(&self.values[row.lookup(ids)]);
-            }
-            Index::Packed(rows) => rows,
-        };
+    fn lookup(rows: &[Self], ids: &[u32]) -> Option<std::ops::Range<usize>> {
         let ids = &ids[ids.len().saturating_sub(3)..];
-        let key = Packed::pack(ids)?;
+        let key = pack(ids)?;
         'orders: for n in (1..=ids.len()).rev() {
             let suffix = key & ((1u64 << (21 * n)) - 1);
-            for i in Packed::probes(suffix, lanes.len()) {
-                let row = &lanes[i];
+            for i in probes(suffix, rows.len()) {
+                let row = rows[i];
                 if row.key == suffix {
-                    return Some(&self.values[row.start as usize..row.end as usize]);
+                    let [start, end] = row.bounds;
+                    return Some(start.into() as usize..end.into() as usize);
                 }
                 if row.key == 0 {
                     continue 'orders;
@@ -144,7 +140,37 @@ impl Table {
             }
             return None;
         }
-        Some(&[])
+        Some(0..0)
+    }
+}
+
+impl Table {
+    pub(crate) fn short_lookup(&self, ids: &[u32]) -> Option<&[(u32, f32)]> {
+        let range = match self.short.0.as_ref()? {
+            Index::Direct(rows) => rows[History::slot(*ids.last()?, rows.len())].lookup(ids),
+            #[cfg(feature = "compact-short")]
+            Index::Compact(rows) => Slot::lookup(rows, ids)?,
+            Index::Wide(rows) => Slot::lookup(rows, ids)?,
+        };
+        Some(&self.values[range])
+    }
+}
+
+impl super::Memory {
+    /// Heap bytes occupied by short-index slots, excluding table headers,
+    /// allocator overhead and the underlying keys and corrections. Shared
+    /// Turso shards count once per snapshot, even if another reader holds them.
+    pub fn short_index_bytes(&self) -> usize {
+        self.tables
+            .iter()
+            .map(|table| match &table.short.0 {
+                None => 0,
+                Some(Index::Direct(rows)) => std::mem::size_of_val(rows.as_ref()),
+                #[cfg(feature = "compact-short")]
+                Some(Index::Compact(rows)) => std::mem::size_of_val(rows.as_ref()),
+                Some(Index::Wide(rows)) => std::mem::size_of_val(rows.as_ref()),
+            })
+            .sum()
     }
 }
 #[cfg(feature = "ram-short")]
@@ -179,8 +205,13 @@ mod tests {
         table.index.insert(vec![17], 0..1);
         table.values.push((1, 0.5));
         table.short = ShortIndex::build(&table, 1024);
-        assert!(matches!(&table.short.0, Some(Index::Packed(rows)) if rows.len()==1024));
-        assert_eq!(std::mem::size_of::<Packed>(), 16);
+        let slots = match table.short.0.as_ref().unwrap() {
+            #[cfg(feature = "compact-short")]
+            Index::Compact(rows) => rows.len(),
+            Index::Wide(rows) => rows.len(),
+            Index::Direct(_) => panic!("expected packed slots"),
+        };
+        assert_eq!(slots, 1024);
         for id in 0..1023 {
             if let Some(row) = table.short_lookup(&[id, 17]) {
                 assert_eq!(row, table.values);
@@ -191,6 +222,33 @@ mod tests {
         table.index.clear();
         table.index.insert(vec![2, 3, 4, 5], 0..1);
         assert!(ShortIndex::build(&table, 1024).0.is_none());
+    }
+
+    #[test]
+    fn exclusive_end_selects_width_without_truncation() {
+        for end in [65535, 65536, 65537] {
+            let mut table = Table::with_capacity(2);
+            table.values.resize(end, (5, 0.25));
+            table.values[end - 1] = (6, 0.75);
+            table.index.insert(vec![1, 3], 0..end - 1);
+            table.index.insert(vec![2, 3], end - 1..end);
+            table.short = ShortIndex::build(&table, 1024);
+            let expected = if cfg!(feature = "compact-short") && end == 65535 {
+                12
+            } else {
+                16
+            };
+            let bytes = match table.short.0.as_ref().unwrap() {
+                #[cfg(feature = "compact-short")]
+                Index::Compact(rows) => std::mem::size_of_val(rows.as_ref()),
+                Index::Wide(rows) => std::mem::size_of_val(rows.as_ref()),
+                _ => panic!("conflicting keys require packed storage"),
+            };
+            assert_eq!(bytes, 4 * expected);
+            assert_eq!(table.short_lookup(&[2, 3]), Some(&table.values[end - 1..]));
+            assert_eq!(table.short_lookup(&[1, 3]).unwrap().len(), end - 1);
+            assert_eq!(table.short_lookup(&[0, 3]), Some(&[][..]));
+        }
     }
 
     #[test]
@@ -212,9 +270,9 @@ mod tests {
             [0, 0, reserved],
             [0, u32::MAX, 0],
         ] {
-            assert!(Packed::pack(&ids).is_none());
+            assert!(pack(&ids).is_none());
         }
-        assert_eq!(Packed::pack(&[0, 1, 2]), Some((1 << 42) | (2 << 21) | 3));
+        assert_eq!(pack(&[0, 1, 2]), Some((1 << 42) | (2 << 21) | 3));
     }
 
     #[test]
@@ -222,7 +280,7 @@ mod tests {
         let mut table = Table::with_capacity(8);
         let keys: Vec<_> = (0..1000u32)
             .map(|i| vec![i, 1])
-            .filter(|ids| Packed::probes(Packed::pack(ids).unwrap(), 16).next() == Some(0))
+            .filter(|ids| probes(pack(ids).unwrap(), 16).next() == Some(0))
             .take(7)
             .collect();
         assert_eq!(keys.len(), 7);
@@ -242,8 +300,8 @@ mod tests {
         }
         assert!(misses > 0);
         assert!(table.short_lookup(&[u32::MAX, 1]).is_none());
-        assert_eq!(Packed::pack(&[(1 << 21) - 2; 3]), Some(i64::MAX as u64));
-        assert!(Packed::pack(&[(1 << 21) - 1]).is_none());
+        assert_eq!(pack(&[(1 << 21) - 2; 3]), Some(i64::MAX as u64));
+        assert!(pack(&[(1 << 21) - 1]).is_none());
     }
 
     #[test]
@@ -267,8 +325,10 @@ mod tests {
         let ptr = memory.lookup(&key).as_ptr();
         let expected = memory.lookup(&key).to_vec();
         assert!(!expected.is_empty());
+        assert_eq!(memory.short_index_bytes(), 0);
         for _ in 0..2 {
             assert!(memory.prepare_short_index());
+            assert!(memory.short_index_bytes() > 0);
             assert_eq!(memory.lookup(&key), expected);
             assert_eq!(memory.lookup(&key).as_ptr(), ptr);
             assert_eq!(memory.lookup(&[u32::MAX, 1, 2, 3]), expected);
