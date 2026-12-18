@@ -94,3 +94,14 @@ PROVENANCE: power=AC Power load=4.09 swap=500.19M canary=skipped powermode=2(hig
 ```
 
 Optimization 6c0197b closed the sparse fit comparison after exact parity and release validation.
+
+### x86-64 validation
+
+The same example selects AVX2 at runtime on x86-64 and refuses unsupported CPUs. Use a generic release build so the reference stays independent of the specialized target feature. The vector paths divide and multiply eight f32 lanes or clamp four f64 lanes at once, then sum in input order. These kernels live only in the example.
+
+```sh
+cargo run --release --example simd_probe -- --check-only
+cargo run --release --example simd_probe
+```
+
+On a quiet Windows x64 host, `./bench/avx2.ps1 -Report results.json` runs the standalone probe, checks parity before timing and saves the machine context and all 12 comparisons. The gate requires matching bits and a median paired ratio above 1.05 for each measured width of 384 or more. A production change also requires a measured workload gain.
