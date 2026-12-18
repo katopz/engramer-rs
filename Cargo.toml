@@ -48,3 +48,7 @@ required-features = ["turso"]
 [[example]]
 name = "turso_refresh"
 required-features = ["turso-refresh"]
+
+[[example]]
+name = "backend_compare"
+required-features = ["disk", "turso-refresh"]
