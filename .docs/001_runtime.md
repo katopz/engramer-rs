@@ -62,3 +62,10 @@ reuses correction slices and falls back to exact hashing for ambiguous
 slots. The [measurements](../bench/README.md#short-turso-suffixes) support
 read-heavy use on short, low-ambiguity histories. The initial load and
 isolated update results favor keeping the RAM default.
+
+## Held-out token evaluation
+
+Issue 008 closed with fixture support in `9795254` and adaptive shard
+indexes in `ef82d2a`. The [corpus comparison](../bench/README.md#held-out-token-lookup)
+supersedes the synthetic result for default selection. Keep RAM as default
+and use `turso-short` selectively for persistent short-context reads.

@@ -81,7 +81,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
-| `turso-short` feature | Accelerate short, unambiguous suffixes in refreshed shards. Includes `turso-refresh`. |
+| `turso-short` feature | Choose direct or packed short suffix lookup per refreshed shard. Includes `turso-refresh`. |
 | `turso-refresh` feature | Reuse immutable shards across updates from one Turso writer. Includes `turso`. |
 | `turso` feature | Persist uniform counts in a separate Turso database and build a shared serving snapshot. Includes `parallel-apply`. |
 | `parallel-apply` feature | Apply corrections to disjoint score rows using Rayon with any in-memory snapshot. |
@@ -101,11 +101,12 @@ In the [live backend comparison](bench/README.md#live-backend-comparison),
 one small update and 4,096 lookups took 0.492 ms in RAM, 0.669 ms with
 Turso and 25.675 ms with SQLite. The Turso path serves reads from RAM.
 
-For read-heavy persistent workloads with suffixes of one to three tokens,
-try `--features turso-short` and call `refresh()`. The [short suffix benchmark](bench/README.md#short-turso-suffixes)
-measured 62.5 µs for 4,096 lookups versus 176.8 µs with the ordinary RAM
-index. The fixture has very little ambiguity. Check your corpus before
-choosing this option, especially if many histories share a final token.
+For short contexts, try `--features turso-short` with `refresh()`. The
+[held-out benchmark](bench/README.md#held-out-token-lookup) measured 4,096
+lookups in 148 µs on Rust source and 185 µs on documentation. RAM took
+186 µs and 177 µs respectively and won every combined write-and-read
+round. The optional index uses up to 4 MiB of extra slot storage per
+snapshot generation, with unchanged shards shared between readers.
 
 ## Runtime integration
 

@@ -353,6 +353,10 @@ Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contend
 
 ## Short Turso suffixes
 
+These historical results cover the direct index at `9055cbf`. See the
+[current adaptive implementation](#held-out-token-lookup) for the
+held-out comparison and updated memory bound.
+
 [Shortcut run](turso_short.txt) · [Baseline rerun](turso_short_baseline.txt) · [Harness](../examples/backend_compare.rs)
 
 ```sh
@@ -389,3 +393,82 @@ Shortcut run, 31 of 64 GiB free.
 `PROVENANCE: power=AC Power load=5.88 swap=476.19M canary=skipped powermode=2(high) ane=ok`
 Baseline rerun, 30 of 64 GiB free.
 `PROVENANCE: power=AC Power load=5.91 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Held-out token lookup
+
+[Corpus preparation](prepare_lookup.py) · [Release harness](../examples/backend_compare.rs)
+
+The [live backend protocol](#live-backend-comparison) now accepts a token fixture.
+Each stream uses 4,096 training IDs, a separate four-ID update and 4,099
+held-out IDs. The final split gives 4,096 consecutive three-token prefixes,
+each preceding a held-out token. No evaluation token enters the store.
+We check all training and update suffixes and compare every query against
+RAM and SQLite. These are lookup timings. Prediction accuracy and model
+execution are outside the measurement.
+
+The documentation and Rust streams come from repository revision
+`9055cbfe564afc1f4fcf22b3e4db5082445c6da7`. They contain 1,213 and
+690 distinct training IDs respectively. For 2,767 documentation queries
+and 2,220 Rust queries the final ID had multiple predecessors in the
+indexed documents. These two small technical samples share a project
+and vocabulary. They cannot establish a general chat workload result.
+
+```sh
+work=$(mktemp -d)
+curl -fsSL --proto '=https' -o "$work/tokenizer.json" \
+  https://huggingface.co/mlx-community/pplx-decider-v1.1-27b-4bit/resolve/66383f28b37637658b02b8e82b1029598b138642/tokenizer.json
+uv run bench/prepare_lookup.py "$work/tokenizer.json" "$work"
+for mode in refresh short; do
+  for stream in docs rust; do
+    cargo run --release --locked --features "disk,turso-$mode" \
+      --example backend_compare -- "$work/$stream.json"
+  done
+done
+```
+
+### Results and decision
+
+[Raw nanoseconds](held_out.txt). Every row below uses the adaptive
+`turso-short` binary. Each pair compares RAM and Turso within the same
+round. The last column is the median of per-round sums.
+
+| Stream | Backend | Initial load ms | Update µs | 4,096 reads µs | Update + reads µs |
+|---|---|---:|---:|---:|---:|
+| Documentation | RAM | 1.105 | 295.4 | 177.0 | 482.2 |
+| Documentation | Turso | 40.472 | 428.4 | 184.5 | 614.8 |
+| Rust | RAM | 0.915 | 245.3 | 185.8 | 435.2 |
+| Rust | Turso | 32.369 | 414.5 | 148.4 | 568.0 |
+
+Turso won 4/12 documentation and 12/12 Rust read batches. RAM won
+24/24 initial loads, isolated updates and update-plus-read comparisons.
+Keep RAM as default. For persistent stores, measure the read mix before
+selecting the extra index.
+
+Separate builds below provide descriptive comparisons only. Each entry
+is the median time in µs for 4,096 Turso snapshot reads. The direct-only
+version at `9795254` routes conflicting slots to the hash table. The
+packed-only experiment was discarded after its synthetic regression.
+
+| Stream | Plain refresh | Direct only | Packed only | Adaptive |
+|---|---:|---:|---:|---:|
+| Documentation | 289.6 | 244.6 | 196.9 | 184.5 |
+| Rust | 259.1 | 204.6 | 155.3 | 148.4 |
+| Synthetic | — | 59.9 | 259.5 | 64.2 |
+
+Each refreshed shard tries direct indexing first. Conflicting histories
+use a packed table with up to 1,024 slots of 16 bytes each. Each token
+occupies 21 bits after adding one, so no shorter suffix can alias a
+longer one. Unsupported shapes and saturated six-slot probe windows
+use exact hash lookup. Each shard retains at most one shortcut, up to
+4 MiB of slot payload per generation across 256 shards. The index stores
+ranges into existing correction buffers. Existing readers retain old shards.
+
+Apple M3 Max, 16 cores, 30 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
+The following preflights cover the plain and direct corpus runs, the
+packed runs with synthetic direct control, and the adaptive runs, in order.
+
+```text
+PROVENANCE: power=AC Power load=5.60 swap=476.19M canary=skipped powermode=2(high) ane=ok
+PROVENANCE: power=AC Power load=3.67 swap=476.19M canary=skipped powermode=2(high) ane=ok
+PROVENANCE: power=AC Power load=4.24 swap=476.19M canary=skipped powermode=2(high) ane=ok
+```
