@@ -17,7 +17,7 @@ fn main() -> Result<()> {
     if paths.peek().is_none() {
         return Err("expected at least one corpus fixture".into());
     }
-    println!("fixture prepare_ns ordinary_ns indexed_ns");
+    println!("fixture prepare_ns ordinary_ns indexed_ns first_ordinary_ns prepare_and_first_ns");
     for path in paths {
         let path = std::path::Path::new(&path);
         let (vocab, docs, change, queries) = common::parse_fixture(&fs::read(path)?)?;
@@ -34,12 +34,23 @@ fn main() -> Result<()> {
         for i in 0..36 {
             let mut a = model.snapshot()?;
             let mut b = model.snapshot()?;
-            if i % 2 == 1 {
+            if i / 2 % 2 == 1 {
                 std::mem::swap(&mut a, &mut b);
             }
-            let start = Instant::now();
-            assert!(b.prepare_short_index());
-            let prepare = start.elapsed().as_nanos();
+            // Neither snapshot has been queried yet. Balance read order
+            // independently of which snapshot was constructed first.
+            let mut first = [0; 2];
+            let mut prepare = 0;
+            for arm in [i % 2, 1 - i % 2] {
+                let start = Instant::now();
+                if arm == 1 {
+                    assert!(b.prepare_short_index());
+                    prepare = start.elapsed().as_nanos();
+                }
+                let elapsed = read(if arm == 0 { &a } else { &b }, &queries);
+                assert!(elapsed > 0);
+                first[arm] = start.elapsed().as_nanos();
+            }
             for doc in docs.iter().chain([&change]) {
                 for end in 1..doc.len() {
                     for n in 1..=3.min(end) {
@@ -57,12 +68,12 @@ fn main() -> Result<()> {
             }
             assert!(prepare > 0 && times.iter().all(|&t| t > 0));
             if i >= 4 {
-                samples.push((prepare, times));
+                samples.push((prepare, times, first));
             }
         }
         let name = path.file_stem().ok_or("fixture name")?.to_string_lossy();
-        for (prepare, [a, b]) in samples {
-            println!("{name} {prepare} {a} {b}");
+        for (prepare, [a, b], [c, d]) in samples {
+            println!("{name} {prepare} {a} {b} {c} {d}");
         }
     }
     Ok(())

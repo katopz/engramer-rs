@@ -18,6 +18,9 @@ impl History {
         let len = table.index.len().min(128).next_power_of_two();
         let mut lanes = vec![Self::EMPTY; len];
         for (key, r) in &table.index {
+            if !(1..=3).contains(&key.len()) {
+                return None;
+            }
             let lane = &mut lanes[Self::slot(key[key.len() - 1], len)];
             for (slot, &id) in lane.reversed.iter_mut().zip(key.iter().rev()) {
                 if *slot != u32::MAX && *slot != id {
@@ -52,10 +55,7 @@ enum Index {
 }
 impl ShortIndex {
     pub(crate) fn build(table: &Table, max_slots: usize) -> Self {
-        if table.index.is_empty()
-            || table.values.len() > u32::MAX as usize
-            || table.index.keys().any(|k| k.len() > 3)
-        {
+        if table.index.is_empty() || table.values.len() > u32::MAX as usize {
             return Self::default();
         }
         if table.index.len() <= 3 * 128
@@ -78,14 +78,18 @@ struct Packed {
 }
 impl Packed {
     fn pack(ids: &[u32]) -> Option<u64> {
-        let mut key = 0u64;
-        for &id in ids {
-            if id >= (1 << 21) - 1 {
-                return None;
+        // Validate as we fill the index. Each ID needs a nonzero 21-bit
+        // digit. Checking the maximum also catches the reserved top value.
+        const MAX: u32 = (1 << 21) - 2;
+        let digit = |id: u32| u64::from(id) + 1;
+        match *ids {
+            [a, b, c] if a.max(b).max(c) <= MAX => {
+                Some((digit(a) << 42) | (digit(b) << 21) | digit(c))
             }
-            key = (key << 21) | (u64::from(id) + 1);
+            [a, b] if a.max(b) <= MAX => Some((digit(a) << 21) | digit(b)),
+            [a] if a <= MAX => Some(digit(a)),
+            _ => None,
         }
-        Some(key)
     }
     fn probes(key: u64, len: usize) -> impl Iterator<Item = usize> {
         let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
@@ -187,6 +191,30 @@ mod tests {
         table.index.clear();
         table.index.insert(vec![2, 3, 4, 5], 0..1);
         assert!(ShortIndex::build(&table, 1024).0.is_none());
+    }
+
+    #[test]
+    fn invalid_width_never_publishes_a_partial_index() {
+        for n in [1, 400] {
+            for bad in [vec![], vec![1, 2, 3, 4]] {
+                let mut table = Table::with_capacity(n);
+                for i in 0..n {
+                    table.index.insert(vec![i as u32], 0..1);
+                }
+                table.index.insert(bad, 0..1);
+                assert!(ShortIndex::build(&table, 1024).0.is_none());
+            }
+        }
+        let reserved = (1 << 21) - 1;
+        for ids in [
+            [reserved, 0, 0],
+            [0, reserved, 0],
+            [0, 0, reserved],
+            [0, u32::MAX, 0],
+        ] {
+            assert!(Packed::pack(&ids).is_none());
+        }
+        assert_eq!(Packed::pack(&[0, 1, 2]), Some((1 << 42) | (2 << 21) | 3));
     }
 
     #[test]
