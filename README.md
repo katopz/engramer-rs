@@ -26,6 +26,17 @@ Across seven measured pairs, both implementations retained 108,365 contexts and 
 
 [Protocol](bench/generation.md) · [Token IDs and timings](bench/generation.json)
 
+### Native Rust generation on Metal
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/native/chart-dark.svg">
+  <img alt="SmolLM2-135M in Rust. Uncorrected 44.33 ms, host selection 44.59 ms, Metal selection 44.34 ms for 12 tokens." src="bench/native/chart-light.svg">
+</picture>
+
+The Rust host runs the entire decode loop in process. Both corrected paths recalled all 12 tokens on every run. Metal selection won four of seven rounds by elapsed time, too little evidence to prefer it over reading logits back to the host. The uncorrected model missed the continuation. The earlier MPS experiment used a different inference engine, so its timings cannot isolate the effect of removing IPC.
+
+[Native benchmark and reproduction](bench/native/README.md) · [Raw samples](bench/native/results.json)
+
 ## Use it
 
 ```sh
