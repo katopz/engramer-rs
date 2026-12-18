@@ -85,7 +85,7 @@ PROVENANCE: power=AC Power load=3.39 swap=500.19M canary=skipped powermode=2(hig
 | 768 | 0.983 | 0.820 |
 | 1537 | 0.989 | 0.776 |
 
-Explicit NEON lost at every tested size from 384 upward. The fit fixture never entered the fallback bisection that uses the clamped mass loop. The short-vector wins therefore establish no gain for this workload. The probe stays isolated from the library. AVX2 remains unverified.
+Explicit NEON lost at every tested size from 384 upward. The fit fixture never entered the fallback bisection that uses the clamped mass loop. The short-vector wins therefore establish no gain for this workload. The probe stays isolated from the library. [AVX2 results](../.docs/001_runtime.md#avx2-evidence) are reported separately.
 
 Apple M3 Max, 34 of 64 GB free, CPU 25%, no heavy contenders reported, commit limit unavailable.
 

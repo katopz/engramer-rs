@@ -104,3 +104,5 @@ uv run --no-project --python 3.12 bench/peft.py
 These exercise bidirectional static and incremental SQLite, safetensors, prompt indexes and gate JSON. The PEFT test uses a tiny locally initialized GPT-2. It checks the selected tokens, untouched output columns and restoration after disabling the adapter.
 
 MIT · [Rust license](LICENSE) · [Upstream license](LICENSE.upstream)
+
+[Implementation history and SIMD decisions](.docs/001_runtime.md)

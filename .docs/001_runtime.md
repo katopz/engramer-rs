@@ -1,0 +1,29 @@
+# Engramer implementation and measurement record
+
+The core library accepts token IDs. The caller supplies tokenization, embeddings and frozen model execution. See the [boundary contract](../BOUNDARY.md) and [API examples](../README.md).
+
+| Commit | Landed behavior | Evidence |
+|---|---|---|
+| 0215eca | Uniform and frozen-reference sparse corrections, routing and low-rank fitting | [Research](../.research/001_Engramer.md) |
+| 8baee19 | Incremental SQLite transactions, prompt and gate exchange, PEFT packaging and beam-safe generation hooks | [Runtime checks](../.plans/001_runtime.md) |
+| 45ea68f | Isolated native Metal host | [Native timing](../bench/native/README.md). Both corrected paths recalled all 12 IDs. Neither cleared the selection gate. |
+| 6c0197b | Inline singleton counts, contiguous corrections and parallel fitting by order | [Nine paired rounds](../bench/fit_ab.json). Exact candidate IDs and weight bits on all tested suffixes. |
+| 330b091 | x86-64 runtime dispatch in the comparison example | [AVX2 evidence](#avx2-evidence). No production dispatch change. |
+| 39232fd | Explicit ownership, dependency scopes and drift ledger | Issue 004 closed after the scoped contract check found zero sibling dependency edges. |
+
+## AVX2 evidence
+
+Issue 003 validation ran on Windows x86-64 at 330b091 with rustc 1.93.0, Intel Core i7-13700K. The precheck and timed run both passed exact comparisons. Each ratio is the median of 15 paired ordinary Rust times divided by corresponding explicit SIMD times. Values above one favor explicit SIMD.
+
+| Elements | Normalized dot | Clamped mass |
+|---:|---:|---:|
+| 8 | 2.390 | 1.272 |
+| 32 | 2.751 | 1.196 |
+| 384 | 1.751 | 1.127 |
+| 385 | 1.744 | 1.136 |
+| 768 | 1.613 | 1.064 |
+| 1537 | 1.559 | 1.030 |
+
+The dot product exceeded 1.05 at every required width. The clamped reduction missed at 1,537. Neither has demonstrated an application-level gain on this CPU. Keep both in the [probe](../examples/simd_probe.rs). The microbenchmark decision closes Issue 003. A production change requires a separate workload measurement.
+
+The exclusive run reported 0% processor load, 17,232,416 KiB free and 23,635,148,800 of 79,136,702,464 bytes committed. The largest resident processes by private bytes were the editor (4.62 GB), a training process (3.26 GB), terminal (1.56 GB), WSL (1.47 GB) and antimalware service (0.76 GB). The host report records memory occupancy, not per-process execution time. [Reproduction instructions](../bench/README.md#x86-64-validation).
