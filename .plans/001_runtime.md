@@ -1,5 +1,5 @@
 # Runtime integration
-**Status:** Complete on develop
+**Status:** Complete on main
 **Lease closed:** codex-engramer, 1797607557, expires 2026-12-20T15:25:57Z
 
 - [x] Reuse the in-memory counter and solver for transactional SQLite updates. Verify rollback, existing readers and Python exchange.

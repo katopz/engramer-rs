@@ -40,7 +40,7 @@ The Rust host runs the entire decode loop in process. Both corrected paths recal
 ## Use it
 
 ```sh
-cargo add --git https://github.com/katopz/engramer-rs --branch develop engramer
+cargo add --git https://github.com/katopz/engramer-rs --branch main engramer
 ```
 
 ```rust
