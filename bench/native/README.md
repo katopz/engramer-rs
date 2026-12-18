@@ -29,3 +29,5 @@ The binary prints JSON only after validation. Save a fresh report to bench/nativ
 ```text
 PROVENANCE: power=AC Power load=5.03 swap=500.19M canary=skipped powermode=2(high) ane=ok
 ```
+
+Native benchmark 45ea68f closed the follow-up. Both corrected paths matched every reference token. Neither met the selection threshold.
