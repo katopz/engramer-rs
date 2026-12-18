@@ -53,3 +53,27 @@ fn rejects_bad_fit() {
     assert!(Memory::fit(&[vec![0, 1]], 2, 2, 1, 0.1).is_err());
     assert!(Memory::fit(&[vec![0, 1]], 2, 2, 3, 0.1).is_err());
 }
+
+#[test]
+fn reordered_beams_and_first_step() {
+    use engramer::generation::Processor;
+    let m = Memory::fit(&[vec![0, 1, 2], vec![3, 1, 0]], 4, 1, 2, 0.05).unwrap();
+    let batch = [vec![2, 2], vec![3, 3]];
+    let routes = Processor::first(&m, &batch, &[Some(&[0, 1]), None], 2.).unwrap();
+    let mut scores = [0.; 15];
+    routes
+        .apply_batch(&[&batch[1], &batch[0], &batch[0]], &mut scores, 5)
+        .unwrap();
+    assert!(scores[7] > 0. && scores[7] == scores[12]);
+    assert_eq!(&scores[..5], &[0.; 5]);
+    assert!(routes.corrections(&[2, 2, 1]).is_empty());
+    assert!(routes.corrections(&[0, 1]).is_empty());
+    let suffix = Processor::suffix(&m, 1.).unwrap();
+    let before = scores;
+    assert!(suffix.apply_batch(&batch, &mut scores, 5).is_err());
+    assert_eq!(scores, before);
+    suffix
+        .apply_batch(&[[3, 1], [0, 1]], &mut scores[..10], 5)
+        .unwrap();
+    assert!(scores[0] > 0. && scores[7] > before[7]);
+}

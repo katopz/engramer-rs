@@ -1,4 +1,4 @@
-//! Static Engramer SQLite snapshots. Use trusted directories and one reader per worker.
+//! Static and incremental Engramer SQLite snapshots. Use trusted directories and one reader per worker.
 use super::*;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::{fs, path::Path};
@@ -9,6 +9,17 @@ fn encode(ids: &[u32]) -> Vec<u8> {
     ids.iter().flat_map(|id| id.to_le_bytes()).collect()
 }
 
+fn initialize(tx: &Connection, c: Config, contexts: usize, nnz: usize) -> DiskResult<()> {
+    tx.execute_batch("CREATE TABLE memory(key BLOB PRIMARY KEY, tokens BLOB NOT NULL, weights BLOB NOT NULL) WITHOUT ROWID;
+            CREATE TABLE metadata(config TEXT, contexts INTEGER, nnz INTEGER);")?;
+
+    let config = serde_json::json!({"vocab_size":c.vocab,"min_order":c.min,"max_order":c.max,"l1":c.l1,"min_count":c.min_count,"vocab_hash": null});
+    tx.execute(
+        "INSERT INTO metadata VALUES(?,?,?)",
+        params![config.to_string(), contexts, nnz],
+    )?;
+    Ok(())
+}
 impl Memory {
     /// Atomically replace a static snapshot. Do not target a live writer.
     /// The token-only format stores no tokenizer fingerprint.
@@ -20,14 +31,7 @@ impl Memory {
         let result = (|| -> DiskResult<()> {
             let mut conn = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             let tx = conn.transaction()?;
-            tx.execute_batch("CREATE TABLE memory(key BLOB PRIMARY KEY, tokens BLOB NOT NULL, weights BLOB NOT NULL) WITHOUT ROWID;
-            CREATE TABLE metadata(config TEXT, contexts INTEGER, nnz INTEGER);")?;
-            let c = self.config;
-            let config = serde_json::json!({"vocab_size":c.vocab,"min_order":c.min,"max_order":c.max,"l1":c.l1,"min_count":c.min_count,"vocab_hash": null});
-            tx.execute(
-                "INSERT INTO metadata VALUES(?,?,?)",
-                params![config.to_string(), self.len(), self.nnz()],
-            )?;
+            initialize(&tx, self.config, self.len(), self.nnz())?;
             {
                 let mut insert = tx.prepare("INSERT INTO memory VALUES(?,?,?)")?;
                 for (key, row) in &self.rows {
@@ -56,8 +60,10 @@ pub struct SsdMemory {
 impl SsdMemory {
     /// Open read-only with an 8 MiB SQLite page-cache target.
     pub fn open(dir: impl AsRef<Path>) -> DiskResult<Self> {
-        let conn =
-            Connection::open_with_flags(dir.as_ref().join(FILE), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Self::connect(dir.as_ref(), OpenFlags::SQLITE_OPEN_READ_ONLY)
+    }
+    fn connect(dir: &Path, flags: OpenFlags) -> DiskResult<Self> {
+        let conn = Connection::open_with_flags(dir.join(FILE), flags)?;
         conn.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA cache_size=-8192; PRAGMA mmap_size=0;",
         )?;
@@ -89,6 +95,13 @@ impl SsdMemory {
     }
 
     pub fn lookup(&self, ids: &[u32]) -> DiskResult<Row> {
+        // One read snapshot covers the whole backoff chain.
+        let tx = self.conn.unchecked_transaction()?;
+        let row = self.lookup_snapshot(ids)?;
+        tx.commit()?;
+        Ok(row)
+    }
+    fn lookup_snapshot(&self, ids: &[u32]) -> DiskResult<Row> {
         let c = self.config;
         let key = encode(&ids[ids.len().saturating_sub(c.max)..]);
         let mut stmt = self
@@ -105,7 +118,11 @@ impl SsdMemory {
                 })
                 .optional()?;
             if let Some((ts, ws)) = hit {
-                if ts.len() != ws.len() || ts.len() % 4 != 0 || ts.len() / 4 > c.vocab as usize {
+                if ts.is_empty()
+                    || ts.len() != ws.len()
+                    || ts.len() % 4 != 0
+                    || ts.len() / 4 > c.vocab as usize
+                {
                     return Err("invalid row size".into());
                 }
                 let mut row = Row::with_capacity(ts.len() / 4);
@@ -121,6 +138,119 @@ impl SsdMemory {
             }
         }
         Ok(Vec::new())
+    }
+}
+
+/// One writer per database. Other workers open independent SsdMemory readers.
+pub struct OnlineMemory(SsdMemory);
+impl OnlineMemory {
+    /// Exclusively create a token-ID database. Existing files are never replaced.
+    pub fn create(dir: impl AsRef<Path>, config: Config) -> DiskResult<Self> {
+        config.validate()?;
+        let dir = dir.as_ref();
+        fs::create_dir_all(dir)?;
+        let path = dir.join(FILE);
+        fs::File::create_new(&path)?;
+        let result = (|| {
+            let mut conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            let tx = conn.transaction()?;
+            initialize(&tx, config, 0, 0)?;
+            tx.execute_batch("CREATE TABLE counts(key BLOB, token INTEGER, count INTEGER NOT NULL, PRIMARY KEY(key,token)) WITHOUT ROWID")?;
+            tx.commit()?;
+            drop(conn);
+            Self::open(dir)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(path);
+        }
+        result
+    }
+    pub fn open(dir: impl AsRef<Path>) -> DiskResult<Self> {
+        let db = SsdMemory::connect(dir.as_ref(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        db.conn
+            .prepare("SELECT key,token,count FROM counts LIMIT 1")?;
+        Ok(Self(db))
+    }
+    pub fn reader(&self) -> &SsdMemory {
+        &self.0
+    }
+    /// Each batch is atomic. Returns the committed context and coefficient counts.
+    pub fn update(&mut self, docs: &[Vec<u32>]) -> DiskResult<(usize, usize)> {
+        let c = self.0.config;
+        let mut batch = Online::new(c)?;
+        batch.update(docs)?;
+        let tx = self
+            .0
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let (mut contexts, mut nnz): (usize, usize) =
+            tx.query_row("SELECT contexts,nnz FROM metadata", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        {
+            let mut add=tx.prepare_cached("INSERT INTO counts VALUES(?,?,?) ON CONFLICT(key,token) DO UPDATE SET count=count+excluded.count")?;
+            let mut counts =
+                tx.prepare_cached("SELECT token,count FROM counts WHERE key=? ORDER BY token")?;
+            let mut remove =
+                tx.prepare_cached("DELETE FROM memory WHERE key=? RETURNING length(tokens)/4")?;
+            let mut insert = tx.prepare_cached("INSERT INTO memory VALUES(?,?,?)")?;
+            let mut freq = Vec::new();
+            let mut tokens = Vec::new();
+            let mut weights = Vec::new();
+            for (key, changes) in batch.counts {
+                let blob = encode(&key);
+                for (t, n) in changes {
+                    add.execute(params![blob, t, n])?;
+                }
+                freq.clear();
+                let mut sum = 0u64;
+                let mut rows = counts.query([&blob])?;
+                while let Some(row) = rows.next()? {
+                    let token: u32 = row.get(0)?;
+                    let n: u64 = row.get(1)?;
+                    if token >= c.vocab || n == 0 {
+                        return Err("invalid stored count".into());
+                    }
+                    sum = sum.checked_add(n).ok_or("count overflow")?;
+                    freq.push((token, n as f64));
+                }
+                if let Some(n) = remove
+                    .query_row([&blob], |r| r.get::<_, usize>(0))
+                    .optional()?
+                {
+                    contexts = contexts.checked_sub(1).ok_or("invalid context count")?;
+                    nnz = nnz.checked_sub(n).ok_or("invalid coefficient count")?;
+                }
+                if sum < c.min_count {
+                    continue;
+                }
+                for (_, x) in &mut freq {
+                    *x /= sum as f64;
+                }
+                let row = uniform(&freq, c);
+                if row.is_empty() {
+                    continue;
+                }
+                tokens.clear();
+                weights.clear();
+                for &(t, w) in &row {
+                    tokens.extend_from_slice(&t.to_le_bytes());
+                    weights.extend_from_slice(&w.to_le_bytes());
+                }
+                insert.execute(params![blob, tokens, weights])?;
+                contexts = contexts.checked_add(1).ok_or("context overflow")?;
+                nnz = nnz.checked_add(row.len()).ok_or("coefficient overflow")?;
+            }
+        }
+        if tx.execute(
+            "UPDATE metadata SET contexts=?,nnz=?",
+            params![contexts, nnz],
+        )? != 1
+        {
+            return Err("invalid metadata".into());
+        }
+        tx.commit()?;
+        Ok((contexts, nnz))
     }
 }
 

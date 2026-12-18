@@ -3,6 +3,11 @@
 use nalgebra::linalg::SVD;
 pub use nalgebra::{DMatrix, DVector};
 
+#[cfg(feature = "tensors")]
+mod export;
+#[cfg(feature = "tensors")]
+pub use export::PeftAdapter;
+
 /// Apply as `X * A.transpose() * B.transpose()`, with unit LoRA scaling.
 /// Scatter the rows of B into their original vocabulary positions if the
 /// calibration targets contain only selected token columns.

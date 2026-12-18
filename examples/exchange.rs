@@ -7,7 +7,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let out = args.next().ok_or("missing output")?;
     let file = "engramer.safetensors";
     let m = Memory::from_safetensors(&fs::read(input.join(file))?, None)?;
-    let disk = SsdMemory::open(input)?;
+    let disk = SsdMemory::open(&input)?;
     for ids in [vec![1, 2], vec![5, 2], vec![0]] {
         assert_eq!(m.lookup(&ids), disk.lookup(&ids)?)
     }
@@ -15,5 +15,11 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     fs::create_dir(&out)?;
     fitted.save_ssd(&out)?;
     fs::write(out.join(file), fitted.to_safetensors(None)?)?;
+    let live = input.join("live");
+    let mut writer = engramer::disk::OnlineMemory::open(&live)?;
+    assert_eq!(writer.update(&[vec![5, 2, 4]])?, (5, 6));
+    let mut created =
+        engramer::disk::OnlineMemory::create(out.join("live"), writer.reader().config())?;
+    created.update(&[vec![1, 2, 3]])?;
     Ok(())
 }

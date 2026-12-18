@@ -16,3 +16,15 @@ safetensors={version="0.4.5",optional=true}
 [[example]]
 name="exchange"
 required-features=["tensors","disk"]
+
+[[test]]
+name = "live"
+required-features = ["disk"]
+
+[[example]]
+name = "prompts"
+required-features = ["tensors"]
+
+[[example]]
+name = "peft"
+required-features = ["lora", "tensors"]

@@ -15,6 +15,17 @@ Across seven measured pairs, both implementations retained 108,365 contexts and 
 
 [Reproduce the comparison](bench/README.md) · [Raw timings](bench/results.json) · [Research and distillation](.research/001_Engramer.md)
 
+### End-to-end generation
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/generation-dark.svg">
+  <img alt="Median time for 12 generated tokens on SmolLM2-135M. Python 94.53 ms and Rust via pipes 94.01 ms." src="bench/generation-light.svg">
+</picture>
+
+**Effectively tied.** On a single familiar prompt, both adapters reproduced all 12 expected tokens on every run. The unmodified model diverged. Both arms used the same frozen FP16 model and Transformers generation loop on Apple MPS. The Rust arm also sent sparse corrections through a pipe. These results measure recall on that prompt and give no evidence of a general generation speedup.
+
+[Protocol](bench/generation.md) · [Token IDs and timings](bench/generation.json)
+
 ## Use it
 
 ```sh
@@ -44,10 +55,17 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
-| `disk` feature | Write static SQLite snapshots and query them through `disk::SsdMemory`. Token-only writes omit the tokenizer hash. |
+| `disk` feature | Query static snapshots with `SsdMemory` or incrementally refit changed suffixes with `OnlineMemory`. Token-only writes omit the tokenizer hash. |
 | `lora` feature | Fit reduced-rank ridge factors from calibration matrices and compute intermediate hidden-state deltas. |
 
-The host supplies tokenization, Unicode normalization, encoder and model execution, generation hooks and PEFT packaging. Live SQLite updates and Python prompt-index persistence are outside this port. The CPU comparison covers uniform fitting and lookup only.
+The host supplies tokenization, Unicode normalization, embeddings and model execution. Keep tokenizer identity consistent across the model, prompt index and memory.
+
+## Runtime integration
+
+- Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`.
+- Enable `disk` for a persistent writer. Create a database once with `disk::OnlineMemory::create`, then reopen with `open`. Each `update` commits counts, fitted rows and metadata together. Use one writer and separate readers. Keep static exports in a separate directory because `save_ssd` replaces the database file.
+- Enable `tensors` to exchange prompt indexes with `PromptIndex::{to_safetensors,from_safetensors}` and gates with `ConfidenceGate::{to_json,from_json}`. Supply the original tokenizer fingerprint and encoder identifier.
+- Enable `lora,tensors` to call `Factors::to_peft`. Write the returned bytes to `adapter_config.json` and `adapter_model.safetensors` in the same directory. The [PEFT example](examples/peft.rs) maps sparse columns back to the model vocabulary.
 
 ## Verify
 
@@ -56,6 +74,14 @@ cargo test --all-features
 cargo clippy --all-features --all-targets -- -D warnings
 ```
 
-Run [bench/exchange.py](bench/exchange.py) in the benchmark environment to check static SQLite and safetensors exchange in both directions.
+With the pinned upstream source on PYTHONPATH as in the [benchmark setup](bench/README.md), run the compatibility checks from the project root.
+
+```sh
+uv run --no-project --with numpy==2.4.6 --with safetensors --with huggingface-hub python bench/exchange.py
+uv run --no-project --with numpy==2.4.6 --with safetensors --with huggingface-hub python bench/prompts.py
+uv run --no-project --python 3.12 bench/peft.py
+```
+
+These exercise bidirectional static and incremental SQLite, safetensors, prompt indexes and gate JSON. The PEFT test uses a tiny locally initialized GPT-2. It checks the selected tokens, untouched output columns and restoration after disabling the adapter.
 
 MIT · [Rust license](LICENSE) · [Upstream license](LICENSE.upstream)

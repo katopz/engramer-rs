@@ -141,9 +141,7 @@ impl Memory {
         if scores.len() < self.config.vocab as usize || !strength.is_finite() || strength < 0. {
             return Err("invalid vocabulary or strength".into());
         }
-        for &(t, w) in self.lookup(ids) {
-            scores[t as usize] += strength * w
-        }
+        scatter(self.lookup(ids), scores, strength);
         Ok(())
     }
 }
@@ -225,3 +223,10 @@ pub mod routing;
 pub mod disk;
 #[cfg(feature = "tensors")]
 pub mod tensors;
+
+pub mod generation;
+fn scatter(row: &[(u32, f32)], scores: &mut [f32], strength: f32) {
+    for &(t, w) in row {
+        scores[t as usize] += strength * w;
+    }
+}

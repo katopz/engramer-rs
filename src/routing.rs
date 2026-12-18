@@ -345,3 +345,6 @@ mod tests {
         assert_eq!(gate.select(&b), None);
     }
 }
+
+#[cfg(feature = "tensors")]
+mod persistence;
