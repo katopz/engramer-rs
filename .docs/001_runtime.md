@@ -27,3 +27,9 @@ Issue 003 validation ran on Windows x86-64 at 330b091 with rustc 1.93.0, Intel C
 The dot product exceeded 1.05 at every required width. The clamped reduction missed at 1,537. Neither has demonstrated an application-level gain on this CPU. Keep both in the [probe](../examples/simd_probe.rs). The microbenchmark decision closes Issue 003. A production change requires a separate workload measurement.
 
 The exclusive run reported 0% processor load, 17,232,416 KiB free and 23,635,148,800 of 79,136,702,464 bytes committed. The largest resident processes by private bytes were the editor (4.62 GB), a training process (3.26 GB), terminal (1.56 GB), WSL (1.47 GB) and antimalware service (0.76 GB). The host report records memory occupancy, not per-process execution time. [Reproduction instructions](../bench/README.md#x86-64-validation).
+
+## Disk reader
+
+Commit `689cade` borrows SQLite blobs and skips impossible suffixes. See the
+[paired lookup measurements](../bench/README.md#sqlite-lookup-latency)
+and [Turso SQL probes](../bench/README.md#turso-compatibility).

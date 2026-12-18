@@ -132,3 +132,88 @@ Short keys use up to 64 stack bytes. Both result blobs are decoded before
 advancing the cursor, saving two 256-byte copies on a 64-candidate hit.
 A key longer than 16 IDs still uses a vector. These counts establish
 allocation savings only. The timing preflight refused a latency verdict.
+
+## SQLite lookup latency
+
+[Raw pairs](disk_lookup.txt) · [Rust harness](disk_lookup.rs) · [Allocation counts](#sqlite-lookup-allocations)
+
+The allocation reduction had a small effect on elapsed time. For valid inputs,
+the median paired advantage ranged from 0.4% to 1.1%. Treat this as a local
+observation. The invalid query returns before opening a transaction, so it
+measures input rejection and is excluded from that range.
+
+| Query | 3bf2015 ns | 689cade ns | Faster pairs for 689cade |
+|---|---:|---:|---:|
+| 64 candidates | 4402.38 | 4367.55 | 15/16 |
+| Backoff to order one | 5399.57 | 5360.36 | 13/16 |
+| Valid miss | 5143.03 | 5096.47 | 14/16 |
+| Invalid IDs | 535.58 | 3.24 | 16/16 |
+| One candidate | 4305.35 | 4291.02 | 11/16 |
+
+The release binary links both revisions with rusqlite 0.32.1. Two independent
+readers share one static file containing 15 rows and 330 coefficients. Each
+reader must agree with the in-memory result over 128 warmups per query. Each
+pair alternates which reader runs first. Each arm times 10,000 public lookups
+including transaction and returned vector disposal. The table reports medians
+of per-call batch averages. Ratios in the log are medians of paired ratios
+before rounding. This small warm fixture excludes cold storage, concurrent
+writers and model execution.
+
+Apple M3 Max, 16 cores, 31 GiB free of 64 GiB at launch. No heavy contenders
+reported. Swap capacity was 2 GiB. The preflight passed with the optional
+compute canary skipped.
+
+```text
+PROVENANCE: power=AC Power load=4.36 swap=476.19M canary=skipped powermode=2(high) ane=ok
+```
+
+To reproduce from the repository root with both commits available locally,
+run the following in Bash. The harness is isolated from the shipping crate.
+Use a quiet machine and let the build finish before taking timings.
+
+```bash
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work"/{base,trial,ab/src}
+git archive 3bf2015 | tar -x -C "$work/base"
+git archive 689cade | tar -x -C "$work/trial"
+sed 's/^name="engramer"/name="baseline"/' "$work/base/Cargo.toml" > "$work/base/renamed"
+mv "$work/base/renamed" "$work/base/Cargo.toml"
+cp bench/disk_lookup.rs "$work/ab/src/main.rs"
+cp "$work/base/Cargo.lock" "$work/ab/Cargo.lock"
+cat > "$work/ab/Cargo.toml" <<'TOML'
+[package]
+name="disk-ab"
+version="0.1.0"
+edition="2024"
+[dependencies]
+baseline={path="../base",features=["disk"]}
+engramer={path="../trial",features=["disk"]}
+TOML
+export CARGO_TARGET_DIR="$work/target"
+cargo build --manifest-path "$work/ab/Cargo.toml" --release
+"$work/target/release/disk-ab" "$work/fixture"
+```
+
+## Turso compatibility
+
+We tested [turso 0.8.4](https://docs.rs/turso/0.8.4/turso/) locally with
+default Cargo features disabled and a single-threaded Tokio runtime.
+The compatibility question is whether the existing SQLite file and update
+protocol work unchanged. This is separate from the SQLite latency comparison.
+
+| Probe | Result |
+|---|---|
+| Create the two tables from [disk.rs](../src/disk.rs) with the default builder | Both definitions require experimental support for `WITHOUT ROWID`. |
+| Enable `Builder::experimental_without_rowid(true)` | Both definitions and a plain insert succeeded. |
+| Read a disposable copy of the SQLite fixture with that option | All 15 keys returned byte-identical token and weight blobs. A missing key returned no row. |
+| Upsert a count on the composite key | The conflict target failed to resolve. |
+| Delete a correction with `RETURNING length(tokens)/4` | The engine rejected deletion from a `WITHOUT ROWID` table. |
+| Repeat both writes on ordinary rowid tables in a new database | Two upserts produced count 2. The delete returned 1 for a single coefficient. |
+
+Keep rusqlite for the disk feature. A rowid migration would need to preserve
+non-null keys explicitly, handle existing snapshots and pass rollback,
+concurrent reader and reopen tests. The successful rowid probe establishes
+only two SQL operations. Recheck the [Turso compatibility matrix](https://github.com/tursodatabase/turso/blob/main/COMPAT.md)
+and rerun those probes before comparing engine performance.
