@@ -6,6 +6,7 @@ license="MIT"
 [features]
 default = ["parallel-fit"]
 parallel-fit = []
+ram-short = []
 tensors=["dep:safetensors","dep:serde_json"]
 disk=["dep:rusqlite","dep:serde_json"]
 lora=["dep:nalgebra"]
@@ -53,3 +54,7 @@ required-features = ["turso-refresh"]
 [[example]]
 name = "backend_compare"
 required-features = ["disk", "turso-refresh"]
+
+[[example]]
+name = "ram_short"
+required-features = ["ram-short","tensors"]

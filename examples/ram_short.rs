@@ -1,0 +1,69 @@
+//! Compare repeated reads on two RAM snapshots of the same counts.
+mod common;
+use engramer::{Config, Memory, Online};
+use std::{error::Error, fs, hint::black_box, time::Instant};
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
+fn read(memory: &Memory, queries: &[[u32; 3]]) -> u128 {
+    let start = Instant::now();
+    for key in queries {
+        black_box(memory.lookup(black_box(key)));
+    }
+    start.elapsed().as_nanos()
+}
+
+fn main() -> Result<()> {
+    let mut paths = std::env::args_os().skip(1).peekable();
+    if paths.peek().is_none() {
+        return Err("expected at least one corpus fixture".into());
+    }
+    println!("fixture prepare_ns ordinary_ns indexed_ns");
+    for path in paths {
+        let path = std::path::Path::new(&path);
+        let (vocab, docs, change, queries) = common::parse_fixture(&fs::read(path)?)?;
+        let mut model = Online::new(Config {
+            vocab,
+            min: 1,
+            max: 3,
+            l1: 0.001,
+            min_count: 1,
+        })?;
+        model.update(&docs)?;
+        model.update(std::slice::from_ref(&change))?;
+        let mut samples = Vec::with_capacity(32);
+        for i in 0..36 {
+            let mut a = model.snapshot()?;
+            let mut b = model.snapshot()?;
+            if i % 2 == 1 {
+                std::mem::swap(&mut a, &mut b);
+            }
+            let start = Instant::now();
+            assert!(b.prepare_short_index());
+            let prepare = start.elapsed().as_nanos();
+            for doc in docs.iter().chain([&change]) {
+                for end in 1..doc.len() {
+                    for n in 1..=3.min(end) {
+                        let k = &doc[end - n..end];
+                        assert_eq!(a.lookup(k), b.lookup(k));
+                    }
+                }
+            }
+            for q in &queries {
+                assert_eq!(a.lookup(q), b.lookup(q));
+            }
+            let mut times = [0; 2];
+            for arm in [i % 2, 1 - i % 2] {
+                times[arm] = read(if arm == 0 { &a } else { &b }, &queries);
+            }
+            assert!(prepare > 0 && times.iter().all(|&t| t > 0));
+            if i >= 4 {
+                samples.push((prepare, times));
+            }
+        }
+        let name = path.file_stem().ok_or("fixture name")?.to_string_lossy();
+        for (prepare, [a, b]) in samples {
+            println!("{name} {prepare} {a} {b}");
+        }
+    }
+    Ok(())
+}

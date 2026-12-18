@@ -89,15 +89,15 @@ impl Tables {
 // Each table owns a contiguous correction buffer. The index stores only
 // nonempty ranges, preserving fallback through uninformative contexts.
 struct Table {
-    #[cfg(feature = "turso-short")]
-    short: turso_store::ShortIndex,
+    #[cfg(any(feature = "ram-short", feature = "turso-short"))]
+    short: short::ShortIndex,
     index: HashMap<Vec<u32>, std::ops::Range<usize>>,
     values: Row,
 }
 impl Table {
     fn with_capacity(n: usize) -> Self {
         Self {
-            #[cfg(feature = "turso-short")]
+            #[cfg(any(feature = "ram-short", feature = "turso-short"))]
             short: Default::default(),
             index: HashMap::with_capacity(n),
             values: Vec::with_capacity(n),
@@ -298,6 +298,13 @@ impl Memory {
         self.tables.iter().map(|t| t.values.len()).sum()
     }
     pub fn lookup(&self, ids: &[u32]) -> &[(u32, f32)] {
+        #[cfg(feature = "ram-short")]
+        if let Tables::Orders(tables) = &self.tables
+            && let [table] = tables.as_slice()
+            && let Some(row) = table.short_lookup(ids)
+        {
+            return row;
+        }
         #[cfg(feature = "turso-short")]
         if let Tables::Shared(shards) = &self.tables {
             if ids.is_empty() {
@@ -405,6 +412,8 @@ fn residual(f: &[(u32, f64)], c: Config, mut z: Vec<f64>) -> Result<Row, String>
 #[cfg(feature = "lora")]
 pub mod lora;
 pub mod routing;
+#[cfg(any(feature = "ram-short", feature = "turso-short"))]
+mod short;
 
 #[cfg(feature = "disk")]
 pub mod disk;
