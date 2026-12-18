@@ -9,7 +9,12 @@ parallel-fit = []
 tensors=["dep:safetensors","dep:serde_json"]
 disk=["dep:rusqlite","dep:serde_json"]
 lora=["dep:nalgebra"]
+parallel-apply = ["dep:rayon"]
+turso = ["dep:turso", "dep:tokio", "parallel-apply"]
 [dependencies]
+turso = {version = "=0.8.4", default-features = false, optional = true}
+tokio = {version = "1", features = ["rt", "macros", "time"], optional = true}
+rayon = {version = "1.11", optional = true}
 nalgebra={version="0.32.6",default-features=false,features=["std"],optional=true}
 rusqlite={version="0.32.1",optional=true}
 serde_json={version="1",optional=true}
@@ -30,3 +35,11 @@ required-features = ["tensors"]
 [[example]]
 name = "peft"
 required-features = ["lora", "tensors"]
+
+[[test]]
+name = "turso_store"
+required-features = ["turso"]
+
+[[example]]
+name = "turso_batch"
+required-features = ["turso"]

@@ -2,7 +2,7 @@
 
 ## Owns
 
-The library owns sparse next-token corrections, exact suffix counts, residual fitting, prompt routing, confidence calibration, generation hooks and adapter exchange. Static and incremental SQLite stores use the same row layout. Each reader owns its connection. Validate rows before applying changes.
+The library owns sparse next-token corrections, exact suffix counts, residual fitting, prompt routing, confidence calibration, generation hooks and adapter exchange. Static and incremental SQLite stores use the same row layout. Turso uses a separate rowid database and publishes immutable in-memory snapshots. Each reader owns its connection. Validate rows before applying changes.
 
 ## Does not own
 
@@ -14,6 +14,9 @@ The caller owns tokenization, embeddings, model execution, decoding, deployment 
 |---|---|
 | Rust standard library | Default library, including parallel fitting |
 | nalgebra | Optional low-rank projection |
+| turso | Optional native Rust store for persistent suffix counts |
+| tokio | Runtime for optional Turso tests and benchmarks |
+| rayon | Optional parallel scatter into disjoint caller-owned score rows |
 | rusqlite | Optional disk storage |
 | serde_json | Optional storage and adapter metadata |
 | safetensors | Optional tensor exchange |

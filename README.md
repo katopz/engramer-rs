@@ -6,6 +6,11 @@ Learn sparse next-token corrections from token IDs, then add them to a model's s
 
 ## Performance
 
+[Parallel Turso snapshot scoring](bench/README.md#parallel-scoring-from-a-turso-snapshot)
+on four CPU workers reached **3.08×** at 1,024 rows and **3.40×** at 4,096
+against serial scoring. Both paths used the same frozen snapshot with zero
+measured Rust allocations during warmed scoring. See [usage](#turso-and-parallel-scoring).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/chart-dark.svg">
   <img alt="Apple M3 Max. Python and Rust median fit times 64.07 and 3.35 ms. Lookup 32.08 and 1.22 ms." src="bench/chart-light.svg">
@@ -76,6 +81,8 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
+| `turso` feature | Persist uniform counts in a separate Turso database and build a shared serving snapshot. Includes `parallel-apply`. |
+| `parallel-apply` feature | Apply corrections to disjoint score rows using Rayon with any in-memory snapshot. |
 | `disk` feature | Query static snapshots with `SsdMemory` or incrementally refit changed suffixes with `OnlineMemory`. Token-only writes omit the tokenizer hash. |
 | `lora` feature | Fit reduced-rank ridge factors from calibration matrices and compute intermediate hidden-state deltas. |
 
@@ -87,6 +94,45 @@ The host supplies tokenization, Unicode normalization, embeddings and model exec
 - Enable `disk` for a persistent writer. Create a database once with `disk::OnlineMemory::create`, then reopen with `open`. Each `update` commits counts, fitted rows and metadata together. Use one writer and separate readers. Keep static exports in a separate directory because `save_ssd` replaces the database file.
 - Enable `tensors` to exchange prompt indexes with `PromptIndex::{to_safetensors,from_safetensors}` and gates with `ConfidenceGate::{to_json,from_json}`. Supply the original tokenizer fingerprint and encoder identifier.
 - Enable `lora,tensors` to call `Factors::to_peft`. Write the returned bytes to `adapter_config.json` and `adapter_model.safetensors` in the same directory. The [PEFT example](examples/peft.rs) maps sparse columns back to the model vocabulary.
+
+## Turso and parallel scoring
+
+Enable `turso` for native Rust persistence alongside the existing SQLite
+backend. Use a trusted local directory and one writer. The new file is
+`engramer.turso`. It uses ordinary rowid tables and leaves
+`engramer.sqlite3` untouched. There is no automatic migration.
+
+```rust,no_run
+# #[cfg(feature = "turso")]
+# async fn demo(dir: &std::path::Path, docs: &[Vec<u32>], prefixes: &[Vec<u32>], scores: &mut [f32]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+use engramer::{Config, generation::Processor, turso_store::TursoStore};
+
+let cfg = Config { vocab: 128, min: 1, max: 5, min_count: 1, l1: 0.001 };
+let mut store = TursoStore::create(dir, cfg).await?;
+store.update(docs).await?;
+let snapshot = store.snapshot().await?;
+let processor = Processor::suffix(&snapshot, 0.75)?;
+processor.apply_batch_parallel(prefixes, scores, 128)?;
+# Ok(())
+# }
+```
+
+Call `TursoStore::open(dir).await?` on restart. Each update commits counts
+atomically. Load a fresh snapshot after a group of updates. Readers can
+finish using an older snapshot while the writer commits the next batch.
+Use the same token vocabulary across updates. Each count must fit a signed
+64-bit integer.
+
+**Zero-copy scope.** From borrowed token prefixes through lookup to in-place
+score updates, workers share the existing correction slices. Turso reads
+and snapshot construction allocate and copy data. A refresh reads all
+counts and needs RAM for the counts and fitted table, plus any snapshot
+still in service. For lazy reads of a larger-than-RAM table use `disk`.
+
+For repeated batches, create the Rayon pool once and run the outer scoring
+loop inside `pool.install` as in the [executable example](examples/turso_batch.rs).
+The parallel API stays serial below 1,024 rows or in a one-worker pool.
+Use `apply_batch` directly if requests already run on independent workers.
 
 ## Verify
 

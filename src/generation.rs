@@ -83,14 +83,48 @@ impl<'m> Processor<'m> {
         scores: &mut [f32],
         stride: usize,
     ) -> Result<(), &'static str> {
-        if stride < self.vocab || prefixes.len().checked_mul(stride) != Some(scores.len()) {
-            return Err("invalid score shape");
-        }
+        self.check_shape(prefixes.len(), scores.len(), stride)?;
         if self.strength != 0. {
             for (ids, row) in prefixes.iter().zip(scores.chunks_exact_mut(stride)) {
                 super::scatter(self.corrections(ids.as_ref()), row, self.strength);
             }
         }
+        Ok(())
+    }
+
+    fn check_shape(&self, batch: usize, len: usize, stride: usize) -> Result<(), &'static str> {
+        if stride < self.vocab || batch.checked_mul(stride) != Some(len) {
+            return Err("invalid score shape");
+        }
+        Ok(())
+    }
+
+    /// Uses the current Rayon pool and disjoint score rows for 1,024+ requests.
+    /// Run the outer decode loop inside pool.install to amortize dispatch.
+    /// Prefer apply_batch for single requests and already parallel hosts.
+    #[cfg(feature = "parallel-apply")]
+    pub fn apply_batch_parallel(
+        &self,
+        prefixes: &[impl AsRef<[u32]> + Sync],
+        scores: &mut [f32],
+        stride: usize,
+    ) -> Result<(), &'static str> {
+        use rayon::prelude::*;
+        // The paired fixture lost at 8 and 128 rows, and won at 1024 and 4096.
+        if prefixes.len() < 1024 || rayon::current_num_threads() == 1 {
+            return self.apply_batch(prefixes, scores, stride);
+        }
+        self.check_shape(prefixes.len(), scores.len(), stride)?;
+        if self.strength == 0. {
+            return Ok(());
+        }
+        prefixes
+            .par_iter()
+            .zip(scores.par_chunks_exact_mut(stride))
+            .with_min_len(128)
+            .for_each(|(ids, row)| {
+                super::scatter(self.corrections(ids.as_ref()), row, self.strength)
+            });
         Ok(())
     }
 }

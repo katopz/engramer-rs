@@ -217,3 +217,58 @@ non-null keys explicitly, handle existing snapshots and pass rollback,
 concurrent reader and reopen tests. The successful rowid probe establishes
 only two SQL operations. Recheck the [Turso compatibility matrix](https://github.com/tursodatabase/turso/blob/main/COMPAT.md)
 and rerun those probes before comparing engine performance.
+
+## Parallel scoring from a Turso snapshot
+
+[Raw pairs](turso_batch.txt) · [Harness](../examples/turso_batch.rs) · [Store](../src/turso_store.rs)
+
+The optional `turso` backend uses a separate rowid database. Its frozen
+snapshot feeds the same serial and parallel score processor. These numbers
+compare two CPU scoring paths over that snapshot. They say nothing about
+database throughput or end-to-end model generation.
+
+| Score rows | Serial µs | Adaptive µs | Median paired speedup | Adaptive wins |
+|---:|---:|---:|---:|---:|
+| 8 | 0.509 | 0.511 | 0.998× | 7/16 |
+| 128 | 9.138 | 9.178 | 1.014× | 9/16 |
+| 1,024 | 76.773 | 24.423 | 3.083× | 16/16 |
+| 4,096 | 306.120 | 89.880 | 3.396× | 16/16 |
+
+The adaptive path uses the serial loop below 1,024 rows. A preliminary
+unconditional four-worker run lost at 8 and 128 rows. We chose the smallest
+tested winning batch size as the cutoff. The exact crossover depends on
+the machine, stride, hit rate and number of corrections.
+
+Run on a quiet host from the project root with the committed lockfile.
+
+```sh
+cargo build --locked --release --all-features --example turso_batch
+target/release/examples/turso_batch
+```
+
+The example creates, updates and reopens a Turso 0.8.4 store. It loads a
+snapshot with 15 suffixes and 330 coefficients, then closes and deletes its
+temporary database before timing. Each group of four rows uses two exact
+hits, one backoff and one miss. Each hit touches 64 of 128 scores.
+The snapshot, prefixes, score buffers and four-worker Rayon pool are reused.
+
+Both arms run inside one pool installation. After 128 warmups per arm,
+16 pairs alternate order. Each batch size uses at least 16 calls per arm
+per pair and at least 10,000 prefixes per arm per pair. The table reports
+median time per batch and the median of paired ratios. Scores must match
+bit for bit and have a nonzero effect. A process-wide Rust allocator
+counter must remain at zero during each arm's measured work. The test in
+[tests/turso_store.rs](../tests/turso_store.rs) separately checks correction
+slice identity across workers, caller buffer identity and score parity.
+
+The counter excludes database reads, snapshot construction, initialization
+and non-Rust allocations. Calling into Rayon from outside the pool on every
+step can allocate scheduler state. Keep the outer CPU scoring loop on the
+pool for the measured behavior.
+
+Apple M3 Max, 16 cores, AC, 31 GiB free of 64 GiB, 2 GiB swap capacity,
+no heavy contenders. The optional compute canary was skipped.
+
+```text
+PROVENANCE: power=AC Power load=3.59 swap=476.19M canary=skipped powermode=2(high) ane=ok
+```

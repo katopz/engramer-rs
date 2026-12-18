@@ -15,13 +15,13 @@ enum Histogram {
     Many(Box<HashMap<u32, u64>>),
 }
 impl Histogram {
-    fn add(&mut self, token: u32) {
+    fn add_count(&mut self, token: u32, n: u64) {
         match self {
-            Self::One(id, count) if *id == token => *count += 1,
+            Self::One(id, count) if *id == token => *count += n,
             Self::One(id, count) => {
-                *self = Self::Many(Box::new(HashMap::from([(*id, *count), (token, 1)])))
+                *self = Self::Many(Box::new(HashMap::from([(*id, *count), (token, n)])))
             }
-            Self::Many(counts) => *counts.entry(token).or_default() += 1,
+            Self::Many(counts) => *counts.entry(token).or_default() += n,
         }
     }
     fn entries(&self) -> impl Iterator<Item = (u32, u64)> + '_ {
@@ -111,7 +111,7 @@ impl Online {
                 for n in c.min..=end.min(c.max) {
                     let key = &doc[end - n..end];
                     match self.counts.get_mut(key) {
-                        Some(row) => row.add(doc[end]),
+                        Some(row) => row.add_count(doc[end], 1),
                         None => {
                             self.counts
                                 .insert(key.to_vec(), Histogram::One(doc[end], 1));
@@ -369,6 +369,9 @@ pub mod routing;
 pub mod disk;
 #[cfg(feature = "tensors")]
 pub mod tensors;
+
+#[cfg(feature = "turso")]
+pub mod turso_store;
 
 pub mod generation;
 fn scatter(row: &[(u32, f32)], scores: &mut [f32], strength: f32) {
