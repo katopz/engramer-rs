@@ -1,7 +1,7 @@
 # Comparing CPU suffix memory
 
 From the crate root, point PYTHONPATH at the source tree of
-[Engramer at 5fa9ef4](https://github.com/Summer110622/Engramer/tree/5fa9ef421521936881c7a5ce3aa2789ae7b97ec2).
+[Engramer at dbb9cd1](https://github.com/Summer110622/Engramer/tree/dbb9cd1af74257a93d5482c61569f0541585cce2).
 Use your CPU name as the last argument.
 
 ```sh

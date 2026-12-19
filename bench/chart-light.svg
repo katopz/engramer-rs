@@ -5,18 +5,18 @@
 <text x="20" y="88" font-size="14" font-weight="600" fill="#191919">Fit   /   32,768 tokens</text>
 <text x="20" y="117" font-size="13" font-weight="400" fill="#191919">Engramer · Python</text>
 <rect x="194" y="101" width="530.00" height="22" rx="3" fill="#3776AB"/>
-<text x="734.0" y="117" font-size="13" font-weight="400" fill="#191919">64.07 ms</text>
+<text x="734.0" y="117" font-size="13" font-weight="400" fill="#191919">65.48 ms</text>
 <text x="20" y="151" font-size="13" font-weight="400" fill="#191919">engramer-rs</text>
-<rect x="194" y="135" width="27.70" height="22" rx="3" fill="#d14400"/>
-<text x="231.6982496218549" y="151" font-size="13" font-weight="400" fill="#191919">3.35 ms</text>
-<text x="317.69824962185487" y="151" font-size="13" font-weight="700" fill="#d14400">19.13×</text>
+<rect x="194" y="135" width="26.52" height="22" rx="3" fill="#d14400"/>
+<text x="230.52159710254054" y="151" font-size="13" font-weight="400" fill="#191919">3.28 ms</text>
+<text x="316.52159710254057" y="151" font-size="13" font-weight="700" fill="#d14400">19.98×</text>
 <text x="20" y="202" font-size="14" font-weight="600" fill="#191919">Lookup   /   32,768 queries</text>
 <text x="20" y="231" font-size="13" font-weight="400" fill="#191919">Engramer · Python</text>
 <rect x="194" y="215" width="530.00" height="22" rx="3" fill="#3776AB"/>
-<text x="734.0" y="231" font-size="13" font-weight="400" fill="#191919">32.08 ms</text>
+<text x="734.0" y="231" font-size="13" font-weight="400" fill="#191919">33.24 ms</text>
 <text x="20" y="265" font-size="13" font-weight="400" fill="#191919">engramer-rs</text>
-<rect x="194" y="249" width="20.15" height="22" rx="3" fill="#d14400"/>
-<text x="224.15369328804337" y="265" font-size="13" font-weight="400" fill="#191919">1.22 ms</text>
-<text x="310.15369328804337" y="265" font-size="13" font-weight="700" fill="#d14400">26.30×</text>
+<rect x="194" y="249" width="20.39" height="22" rx="3" fill="#d14400"/>
+<text x="224.39364600708626" y="265" font-size="13" font-weight="400" fill="#191919">1.28 ms</text>
+<text x="310.39364600708626" y="265" font-size="13" font-weight="700" fill="#d14400">25.99×</text>
 <text x="20" y="320" font-size="12" font-weight="400" fill="#666666">Shorter is faster · independent scales · ratios use Python time ÷ Rust time · raw samples in bench/results.json</text>
 </svg>

@@ -426,6 +426,7 @@ fn residual(f: &[(u32, f64)], c: Config, mut z: Vec<f64>) -> Result<Row, String>
 #[cfg(feature = "lora")]
 pub mod lora;
 pub mod routing;
+pub mod semantic;
 #[cfg(any(feature = "ram-short", feature = "turso-short"))]
 mod short;
 
@@ -440,6 +441,11 @@ pub mod turso_store;
 pub mod generation;
 fn scatter(row: &[(u32, f32)], scores: &mut [f32], strength: f32) {
     for &(t, w) in row {
-        scores[t as usize] += strength * w;
+        let base = scores[t as usize];
+        let adjusted = base + strength * w;
+        // Stay additive even when a very large residual overflows. Never
+        // turn an existing -inf mask into a NaN or introduce an infinite
+        // score.
+        scores[t as usize] = if adjusted.is_finite() { adjusted } else { base };
     }
 }

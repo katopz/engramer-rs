@@ -1,6 +1,6 @@
 # engramer-rs
 
-Learn sparse next-token corrections from token IDs, then add them to a model's scores. This Rust port of [Engramer ver.0.02](https://github.com/Summer110622/Engramer/tree/5fa9ef421521936881c7a5ce3aa2789ae7b97ec2) needs no Python runtime. The default build uses only the standard library.
+Learn sparse next-token corrections from token IDs, then add them to a model's scores. This Rust port of [Engramer ver.0.03](https://github.com/Summer110622/Engramer/tree/dbb9cd1af74257a93d5482c61569f0541585cce2) needs no Python runtime. The default build uses only the standard library.
 
 [Paper README](https://raw.githubusercontent.com/Summer110622/Engramer/refs/heads/main/paper/README.md) · [KatGPT Research 716](https://github.com/katopz/katgpt-rs/blob/develop/.research/716_Engramer_Sparse_Residual_Memory.md) · [SQLite measurements](bench/README.md#sqlite-lookup-latency) · [Turso compatibility](bench/README.md#turso-compatibility)
 
@@ -13,15 +13,17 @@ checks (the pinned upstream source on `PYTHONPATH`, per [Verify](#verify)),
 update the port, and bump the pin in the same commit.
 
 - upstream-url: https://github.com/Summer110622/Engramer
-- upstream-pin: `5fa9ef421521936881c7a5ce3aa2789ae7b97ec2` (ver.0.02) — the
-  commit the port's measurements and exchange checks were verified against
+- upstream-pin: `dbb9cd1af74257a93d5482c61569f0541585cce2` (ver.0.03) — the
+  commit the port's measurements and exchange checks are verified against;
+  synced 2026-12-19 (ver.0.02 → ver.0.03 re-sync: scope-aware semantic
+  routing, identity-regularized projection, hard-negative mining, calibrated
+  semantic gates and guarded multi-token corrections ported with the same
+  observable behavior)
 - upstream-checked: `dbb9cd1af74257a93d5482c61569f0541585cce2` on 2026-12-19 —
-  upstream moved: ver.0.03 (`a10aac4`, 2026-12-18) adds semantic routing,
-  identity-regularized alignment, hard-negative mining, scope-aware gates and
-  guarded multi-token corrections. The port still tracks ver.0.02; a re-sync
-  is owed only if a ver.0.03 mechanism is wanted — measured verdicts to date
-  (Research 716; the reflex bench-215 rejection) stay negative on decision
-  use, so this drift is tracked, not urgent.
+  no drift. Re-check with `git ls-remote https://github.com/Summer110622/Engramer HEAD`;
+  on drift, re-run the compatibility checks (the pinned upstream source on
+  `PYTHONPATH`, per [Verify](#verify)), port the new mechanisms, and bump the
+  pin in the same commit as the re-sync.
 - derived consumers: katgpt-rs Research 716 (the distillation) · riir-infer
   issues 1348/1349 (suffix census; bytegram, deferred) · riir-reflex bench 215
   (suffix-correction arm, closed negative) · the public riir.ai research card.
@@ -38,11 +40,44 @@ measured Rust allocations during warmed scoring. See [usage](#turso-and-parallel
   <img alt="Apple M3 Max. Python and Rust median fit times 64.07 and 3.35 ms. Lookup 32.08 and 1.22 ms." src="bench/chart-light.svg">
 </picture>
 
-On an Apple M3 Max, Rust fit the memory **19.13× faster** than Python with four Rust workers and delivered **26.30× the lookup throughput** on one thread on 32,768 synthetic tokens and 32,768 queries. The lookup comparison includes Python building a dictionary and Rust borrowing a slice. It measures the public APIs. Tokenization, model execution and generation are outside the timers.
+On an Apple M3 Max, Rust fit the memory **19.98× faster** than Python with four Rust workers and delivered **25.99× the lookup throughput** on one thread on 32,768 synthetic tokens and 32,768 queries. The lookup comparison includes Python building a dictionary and Rust borrowing a slice. It measures the public APIs. Tokenization, model execution and generation are outside the timers. Both arms retained the same 108,365 contexts and 121,820 coefficients; every queried candidate set matched; the maximum absolute weight difference after decimal output was below 2 × 10⁻⁷. Re-measured 2026-12-19 at the ver.0.03 pin on the same fixture (medians of seven rounds; the ver.0.02-era headline was 19.13× / 26.30×).
 
-Across seven measured pairs, both implementations retained 108,365 contexts and 121,820 coefficients. All queried candidate sets matched. Maximum absolute weight difference after decimal output was below 2 × 10⁻⁷.
+```text
+PROVENANCE: power=AC Power load=5.61 swap=468.19M canary=skipped powermode=2(high) ane=ok
+```
 
 [Reproduce the comparison](bench/README.md) · [Raw timings](bench/results.json) · [Research and distillation](.research/001_Engramer.md)
+
+### What's new in the ver.0.03 port
+
+The ver.0.03 mechanisms are ported behind `engramer::semantic` (plus guarded
+continuations in `generation`). All parity tests replay the upstream Python
+scenario suite; numeric goldens come from the pinned oracle.
+
+- **Scope-aware semantic routing** (`semantic::SemanticIndex`): scope terms
+  with vetoes, Japanese/English negation handling, per-bucket hard-negative
+  mining and a shared ridge projection. Cost on the mechanism fixture (200
+  prompts, 40 numeric buckets, 320 alias rows, 40 negatives, 120 pool rows,
+  `hard_k` 8): **2.71 ms per fit**. Route lookup: **0.61 µs per query**
+  (2,048 queries, medians of 15 interleaved arms after 2 warmups, release
+  build).
+- **Calibrated semantic gates** (`SemanticGate::calibrated`): the discrete
+  threshold sweep is ported exactly — pairwise boundary sweep, grouped equal
+  scores, the `(utility, -fp, -wrong, width, cutoff)` tie ordering.
+  **0.30 ms** per 512-query calibration set.
+- **Guarded multi-token corrections** (`Processor::continuation`): answer
+  paths bound per owner, memory-supported prefixes only, divergence stops
+  correction, and the shared scatter keeps overflow from writing an infinity
+  or a NaN. **0.008 ms per 256-row × 4-step batch** against **0.005 ms** for
+  the single-token processor — a ~60% premium on a microsecond-class path.
+
+```text
+PROVENANCE: power=AC Power load=3.83 swap=468.19M canary=skipped powermode=2(high) ane=ok
+```
+
+The generation cells below are ver.0.02-era: the SmolLM2 checkpoint is no
+longer on this machine and was not re-downloaded for this re-sync, so those
+rows are annotated, not re-measured.
 
 ### What changed in Rust
 
@@ -50,7 +85,7 @@ On the same fixture, a separate [nine-round comparison against a433268](bench/RE
 
 The default `parallel-fit` feature splits batch fitting across two to four suffix orders when each order has at least 8,192 transitions and enough logical CPUs are available. Use `--no-default-features` for serial fitting. Both modes use the same compact layout. Online updates remain serial.
 
-The following generation measurements predate the fit optimization. They cover separate workloads.
+The following generation measurements predate the ver.0.03 re-sync. They cover separate workloads.
 
 ### End-to-end generation
 
@@ -102,6 +137,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `Online::update` and `snapshot` | Accumulate counts in RAM and rebuild a static snapshot. Set the minimum count with `Config`. |
 | `Online::with_reference` | Fit residuals against frozen logits supplied for each isolated suffix. |
 | `routing::PromptIndex` and `ConfidenceGate` | Match normalized prompts using caller-supplied embeddings and numeric identifiers. Apply the accepted canonical prompt's correction on the first step only. |
+| `semantic::SemanticIndex`, `SemanticGate`, `Scope` | ver.0.03 scope-aware routing: negation-aware candidates, per-bucket hard-negative mining, a shared ridge projection, calibrated gates and exact canonical replay. Costs and parity: [What's new](#whats-new-in-the-ver003-port). |
 | `tensors` feature | Read and write engramer-v1 safetensors bytes with an optional vocabulary fingerprint. |
 | `compact-short` modifier | Combine with `ram-short` or `turso-short` to reduce eligible packed slots from 16 to 12 bytes. |
 | `ram-short` feature | Prepare a short suffix index on a frozen RAM snapshot without adding dependencies. |
@@ -168,9 +204,9 @@ corrections retain wide offsets automatically.
 
 ## Runtime integration
 
-- Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`.
+- Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`. For multi-token answers, bind one memory-supported continuation path per accepted prompt with `Processor::continuation`: divergence, a missing step or the end of the path stops correction, and rebind after memory or route updates.
 - Enable `disk` for a persistent writer. Create a database once with `disk::OnlineMemory::create`, then reopen with `open`. Each `update` commits counts, fitted rows and metadata together. Use one writer and separate readers. Keep static exports in a separate directory because `save_ssd` replaces the database file.
-- Enable `tensors` to exchange prompt indexes with `PromptIndex::{to_safetensors,from_safetensors}` and gates with `ConfidenceGate::{to_json,from_json}`. Supply the original tokenizer fingerprint and encoder identifier.
+- Enable `tensors` to exchange prompt indexes with `PromptIndex::{to_safetensors,from_safetensors}`, semantic indexes with `SemanticIndex::{to_safetensors,from_safetensors}` and `SemanticProjection::{to_safetensors_bytes,from_safetensors_bytes}`, and gates with `ConfidenceGate::{to_json,from_json}` plus the semantic-gate JSON. Supply the original tokenizer fingerprint and encoder identifier.
 - Enable `lora,tensors` to call `Factors::to_peft`. Write the returned bytes to `adapter_config.json` and `adapter_model.safetensors` in the same directory. The [PEFT example](examples/peft.rs) maps sparse columns back to the model vocabulary.
 
 ## Turso and parallel scoring
@@ -236,6 +272,8 @@ uv run --no-project --python 3.12 bench/peft.py
 ```
 
 These exercise bidirectional static and incremental SQLite, safetensors, prompt indexes and gate JSON. The PEFT test uses a tiny locally initialized GPT-2. It checks the selected tokens, untouched output columns and restoration after disabling the adapter.
+
+The ver.0.03 parity suite is fully offline and needs no Python: `cargo test --all-features --test semantic --test projection --test continuation` replays the upstream scenario fixtures with Python-computed numeric goldens (`tests/fixtures/projection_augmented.json`, regenerated by `bench/golden003.py` against the pinned oracle).
 
 MIT · [Rust license](LICENSE) · [Upstream license](LICENSE.upstream)
 

@@ -7,17 +7,21 @@ use std::collections::HashMap;
 type Checked<T> = Result<T, &'static str>;
 type Features = [f64; 5];
 
-/// Split ordered ASCII decimal identifiers (leading zeros matter) and words.
-/// Full-width ASCII is folded here. Transliterate other decimal scripts first.
-pub fn split(text: &str) -> (Vec<String>, String) {
-    let text: String = text
-        .chars()
+/// Fold full-width ASCII (U+FF01 through U+FF5E) to its ASCII equivalent.
+/// The shared text fold behind `split` and `semantic::normalize`.
+pub(crate) fn fold_width(text: &str) -> String {
+    text.chars()
         .map(|c| match c {
             '！'..='～' => char::from_u32(c as u32 - 0xfee0).unwrap(),
             _ => c,
         })
-        .collect::<String>()
-        .to_lowercase();
+        .collect()
+}
+
+/// Split ordered ASCII decimal identifiers (leading zeros matter) and words.
+/// Full-width ASCII is folded here. Transliterate other decimal scripts first.
+pub fn split(text: &str) -> (Vec<String>, String) {
+    let text = fold_width(text).to_lowercase();
     let mut numbers = Vec::new();
     let mut words = String::new();
     let mut chars = text.chars().peekable();
