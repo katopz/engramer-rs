@@ -4,6 +4,28 @@ Learn sparse next-token corrections from token IDs, then add them to a model's s
 
 [Paper README](https://raw.githubusercontent.com/Summer110622/Engramer/refs/heads/main/paper/README.md) · [KatGPT Research 716](https://github.com/katopz/katgpt-rs/blob/develop/.research/716_Engramer_Sparse_Residual_Memory.md) · [SQLite measurements](bench/README.md#sqlite-lookup-latency) · [Turso compatibility](bench/README.md#turso-compatibility)
 
+## Upstream tracking
+
+The port is built and verified against a pinned upstream commit. The
+housekeeping lane re-checks the pin against the live upstream HEAD
+(`git ls-remote <upstream-url> HEAD`); on drift, re-run the compatibility
+checks (the pinned upstream source on `PYTHONPATH`, per [Verify](#verify)),
+update the port, and bump the pin in the same commit.
+
+- upstream-url: https://github.com/Summer110622/Engramer
+- upstream-pin: `5fa9ef421521936881c7a5ce3aa2789ae7b97ec2` (ver.0.02) — the
+  commit the port's measurements and exchange checks were verified against
+- upstream-checked: `dbb9cd1af74257a93d5482c61569f0541585cce2` on 2026-12-19 —
+  upstream moved: ver.0.03 (`a10aac4`, 2026-12-18) adds semantic routing,
+  identity-regularized alignment, hard-negative mining, scope-aware gates and
+  guarded multi-token corrections. The port still tracks ver.0.02; a re-sync
+  is owed only if a ver.0.03 mechanism is wanted — measured verdicts to date
+  (Research 716; the reflex bench-215 rejection) stay negative on decision
+  use, so this drift is tracked, not urgent.
+- derived consumers: katgpt-rs Research 716 (the distillation) · riir-infer
+  issues 1348/1349 (suffix census; bytegram, deferred) · riir-reflex bench 215
+  (suffix-correction arm, closed negative) · the public riir.ai research card.
+
 ## Performance
 
 [Parallel Turso snapshot scoring](bench/README.md#parallel-scoring-from-a-turso-snapshot)
