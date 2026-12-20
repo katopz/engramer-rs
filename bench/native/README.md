@@ -4,15 +4,15 @@
 
 | Path | What happens after the forward pass | Median for 12 tokens |
 |---|---|---:|
-| Base | Metal argmax without memory | 44.33 ms |
-| Host | Read 49,152 logits, apply sparse corrections in Rust, select on CPU | 44.59 ms |
-| Metal | Upload the sparse row, add by index on Metal, read the winning token | 44.34 ms |
+| Base | Metal argmax without memory | 43.83 ms |
+| Host | Read 49,152 logits, apply sparse corrections in Rust, select on CPU | 44.84 ms |
+| Metal | Upload the sparse row, add by index on Metal, read the winning token | 44.29 ms |
 
 The seven-token prompt and 22-token document are fixed by [the preparation script](../prepare_native.py). The two corrected paths use the same in-memory suffix lookup, orders 2 through 5, L1 penalty 0.05 and strength 3. Both must reproduce all 12 reference IDs from [the Python experiment](../generation.json) every time. The base must stay stable and miss the continuation. This tests recall of a known sentence.
 
 One warmup per path precedes seven measured rounds. Start with base, Metal, host and rotate left once per round including after warmup. Each timer includes cache cloning, prefill, incremental forward passes, selection, transfers and final synchronization. Model loading, memory fitting, rotary table initialization and output validation are outside the timer.
 
-The [predeclared rule](https://github.com/katopz/engramer-rs/blob/3a5c6d7/.issues/001_native.md) requires 5% lower median time and at least six paired wins. Metal was 0.57% lower and won 4/7. Neither path qualifies. Both remain benchmark choices. The base produces different IDs and serves as a control.
+Re-measured 2026-12-20 at the ver.0.03 pin (dbb9cd1). The [predeclared rule](https://github.com/katopz/engramer-rs/blob/3a5c6d7/.issues/001_native.md) requires 5% lower median time and at least six paired wins. Metal was 1.2% lower and won 4/7. Neither path qualifies. Both remain benchmark choices. The base produces different IDs and serves as a control.
 
 ## Reproduce on Apple Silicon
 
@@ -24,10 +24,10 @@ uv run bench/prepare_native.py "$model_dir"
 cargo run --release --locked --manifest-path bench/native/Cargo.toml -- "$model_dir"
 ```
 
-The binary prints JSON only after validation. Save a fresh report to bench/native/results.json and run `python3 bench/generation_chart.py` to regenerate the charts. The measured host was an Apple M3 Max with 36 of 64 GB free, CPU utilization 33%, no heavy contenders reported, commit limit unavailable.
+The binary prints JSON only after validation. Save a fresh report to bench/native/results.json and run `python3 bench/generation_chart.py` to regenerate the charts. The measured host was an Apple M3 Max with 41 of 64 GB free, load 4.22 at the preflight gate, no heavy contenders. Commit limit unavailable.
 
 ```text
-PROVENANCE: power=AC Power load=5.03 swap=500.19M canary=skipped powermode=2(high) ane=ok
+PROVENANCE: power=AC Power load=4.22 swap=452.19M canary=skipped powermode=2(high) ane=ok
 ```
 
 Native benchmark 45ea68f closed the follow-up. Both corrected paths matched every reference token. Neither met the selection threshold.

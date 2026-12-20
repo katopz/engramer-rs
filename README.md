@@ -75,9 +75,8 @@ scenario suite; numeric goldens come from the pinned oracle.
 PROVENANCE: power=AC Power load=3.83 swap=468.19M canary=skipped powermode=2(high) ane=ok
 ```
 
-The generation cells below are ver.0.02-era: the SmolLM2 checkpoint is no
-longer on this machine and was not re-downloaded for this re-sync, so those
-rows are annotated, not re-measured.
+The generation cells below were re-measured 2026-12-20 at the ver.0.03 pin
+after re-downloading the SmolLM2 checkpoint.
 
 ### What changed in Rust
 
@@ -85,13 +84,11 @@ On the same fixture, a separate [nine-round comparison against a433268](bench/RE
 
 The default `parallel-fit` feature splits batch fitting across two to four suffix orders when each order has at least 8,192 transitions and enough logical CPUs are available. Use `--no-default-features` for serial fitting. Both modes use the same compact layout. Online updates remain serial.
 
-The following generation measurements predate the ver.0.03 re-sync. They cover separate workloads.
-
 ### End-to-end generation
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/generation-dark.svg">
-  <img alt="Median time for 12 generated tokens on SmolLM2-135M. Python 94.53 ms and Rust via pipes 94.01 ms." src="bench/generation-light.svg">
+  <img alt="Median time for 12 tokens on SmolLM2-135M. Python 91.36 ms and Rust via pipes 92.58 ms." src="bench/generation-light.svg">
 </picture>
 
 **Effectively tied.** On a single familiar prompt, both adapters reproduced all 12 expected tokens on every run. The unmodified model diverged. Both arms used the same frozen FP16 model and Transformers generation loop on Apple MPS. The Rust arm also sent sparse corrections through a pipe. These results measure recall on that prompt and give no evidence of a general generation speedup.
@@ -102,7 +99,7 @@ The following generation measurements predate the ver.0.03 re-sync. They cover s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/native/chart-dark.svg">
-  <img alt="SmolLM2-135M in Rust. Uncorrected 44.33 ms, host selection 44.59 ms, Metal selection 44.34 ms for 12 tokens." src="bench/native/chart-light.svg">
+  <img alt="SmolLM2-135M in Rust. Uncorrected 43.83 ms, host selection 44.84 ms, Metal selection 44.29 ms for 12 tokens." src="bench/native/chart-light.svg">
 </picture>
 
 The Rust host runs the entire decode loop in process. Both corrected paths recalled all 12 tokens on every run. Metal selection won four of seven rounds by elapsed time, too little evidence to prefer it over reading logits back to the host. The uncorrected model missed the continuation. The earlier MPS experiment used a different inference engine, so its timings cannot isolate the effect of removing IPC.

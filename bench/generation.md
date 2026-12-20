@@ -27,21 +27,23 @@ Use `--local-snapshot PATH` with a local copy of the linked revision.
 
 ## Measured run
 
-The median difference was under 1%. Treat this as a tie for the tested
-workload. The model and Python loop are common to both arms. This comparison
-cannot isolate lookup speed or predict fully native decoding performance.
+Re-measured 2026-12-20 at the ver.0.03 port pin (dbb9cd1). The median
+difference was 1.3% (Python 91.36 ms, Rust via IPC 92.58 ms). Treat this as a
+tie for the tested workload. The model and Python loop are common to both
+arms. This comparison cannot isolate lookup speed or predict fully native
+decoding performance.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="generation-dark.svg">
-  <img alt="Median time for 12 tokens on MPS, Python 94.53 ms and Rust via IPC 94.01 ms" src="generation-light.svg">
+  <img alt="Median time for 12 tokens on MPS, Python 91.36 ms and Rust via IPC 92.58 ms" src="generation-light.svg">
 </picture>
 
 [Raw samples](generation.json) include both continuations as token IDs.
 Regenerate both SVGs with `python3 bench/generation_chart.py`.
 
-Apple M3 Max, 36 of 64 GB available, CPU load 22%, no heavy contenders at
-launch. Commit limit unavailable.
+Apple M3 Max, 41 of 64 GB available, load 5.46 at the preflight gate, no
+heavy contenders. Commit limit unavailable.
 
 ```text
-PROVENANCE: power=AC Power load=3.84 swap=500.19M canary=skipped powermode=2(high) ane=ok
+PROVENANCE: power=AC Power load=5.46 swap=452.19M canary=skipped powermode=2(high) ane=ok
 ```

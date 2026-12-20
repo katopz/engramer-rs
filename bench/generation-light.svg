@@ -3,11 +3,11 @@
 <text x="20" y="54" font-size="13" font-weight="400" fill="#666666">Apple M3 Max · MPS FP16 · 12 greedy tokens · batch 1 · median of 7 alternating rounds</text>
 <text x="20" y="86" font-size="14" font-weight="600" fill="#191919">Generation time in milliseconds · shorter is faster</text>
 <text x="20" y="116" font-size="13" font-weight="400" fill="#191919">Python adapter</text>
-<rect x="194" y="100" width="560.00" height="22" rx="3" fill="#3776AB"/>
-<text x="764.0" y="116" font-size="13" font-weight="400" fill="#191919">94.53 ms</text>
+<rect x="194" y="100" width="552.61" height="22" rx="3" fill="#3776AB"/>
+<text x="756.61" y="116" font-size="13" font-weight="400" fill="#191919">91.36 ms</text>
 <text x="20" y="154" font-size="13" font-weight="400" fill="#191919">Rust adapter via IPC</text>
-<rect x="194" y="138" width="556.93" height="22" rx="3" fill="#d14400"/>
-<text x="760.93" y="154" font-size="13" font-weight="400" fill="#191919">94.01 ms</text>
+<rect x="194" y="138" width="560.00" height="22" rx="3" fill="#d14400"/>
+<text x="764.0" y="154" font-size="13" font-weight="400" fill="#191919">92.58 ms</text>
 <text x="20" y="195" font-size="12" font-weight="400" fill="#666666">Both adapters reproduced all 12 expected tokens. Both used the same Python generation loop and frozen GPU model.</text>
 <text x="20" y="214" font-size="12" font-weight="400" fill="#666666">Includes prefill, decoding and synchronization. Excludes loading and fitting. Raw samples in bench/generation.json.</text>
 </svg>

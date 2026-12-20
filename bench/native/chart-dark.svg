@@ -3,14 +3,14 @@
 <text x="20" y="54" font-size="13" font-weight="400" fill="#a3afbd">Apple M3 Max · Candle Metal FP16 · 12 greedy tokens · batch 1 · median of 7 rotated rounds</text>
 <text x="20" y="86" font-size="14" font-weight="600" fill="#f0f6fc">Generation time in milliseconds · shorter is faster</text>
 <text x="20" y="116" font-size="13" font-weight="400" fill="#f0f6fc">Base model</text>
-<rect x="194" y="100" width="556.68" height="22" rx="3" fill="#a3afbd"/>
-<text x="760.68" y="116" font-size="13" font-weight="400" fill="#f0f6fc">44.33 ms</text>
+<rect x="194" y="100" width="547.36" height="22" rx="3" fill="#a3afbd"/>
+<text x="751.36" y="116" font-size="13" font-weight="400" fill="#f0f6fc">43.83 ms</text>
 <text x="20" y="154" font-size="13" font-weight="400" fill="#f0f6fc">Host selection</text>
 <rect x="194" y="138" width="560.00" height="22" rx="3" fill="#3776AB"/>
-<text x="764.0" y="154" font-size="13" font-weight="400" fill="#f0f6fc">44.59 ms</text>
+<text x="764.0" y="154" font-size="13" font-weight="400" fill="#f0f6fc">44.84 ms</text>
 <text x="20" y="192" font-size="13" font-weight="400" fill="#f0f6fc">Metal selection</text>
-<rect x="194" y="176" width="556.81" height="22" rx="3" fill="#ff894d"/>
-<text x="760.81" y="192" font-size="13" font-weight="400" fill="#f0f6fc">44.34 ms</text>
+<rect x="194" y="176" width="553.09" height="22" rx="3" fill="#ff894d"/>
+<text x="757.09" y="192" font-size="13" font-weight="400" fill="#f0f6fc">44.29 ms</text>
 <text x="20" y="233" font-size="12" font-weight="400" fill="#a3afbd">Only the two corrected paths reproduced all 12 expected tokens. Both ran in process with the same frozen model.</text>
 <text x="20" y="252" font-size="12" font-weight="400" fill="#a3afbd">Includes prefill, decoding and synchronization. Excludes loading and fitting. Raw samples in bench/native/results.json.</text>
 </svg>
