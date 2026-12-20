@@ -30,6 +30,11 @@ update the port, and bump the pin in the same commit.
 
 ## Performance
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/card-dark.png">
+  <img alt="engramer-rs card. Python suffix memory ported to Rust: fit 65.48 ms vs 3.28 ms (19.98x), lookup 33.24 ms vs 1.28 ms (25.99x), parallel Turso scoring 3.08x at 1,024 rows and 3.40x at 4,096 rows, parity with weights within 2e-7." src="bench/card-light.png">
+</picture>
+
 [Parallel Turso snapshot scoring](bench/README.md#parallel-scoring-from-a-turso-snapshot)
 on four CPU workers reached **3.08×** at 1,024 rows and **3.40×** at 4,096
 against serial scoring. Both paths used the same frozen snapshot with zero
@@ -37,7 +42,7 @@ measured Rust allocations during warmed scoring. See [usage](#turso-and-parallel
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/chart-dark.svg">
-  <img alt="Apple M3 Max. Python and Rust median fit times 64.07 and 3.35 ms. Lookup 32.08 and 1.22 ms." src="bench/chart-light.svg">
+  <img alt="Apple M3 Max. Python and Rust median fit times 65.48 and 3.28 ms. Lookup 33.24 and 1.28 ms." src="bench/chart-light.svg">
 </picture>
 
 On an Apple M3 Max, Rust fit the memory **19.98× faster** than Python with four Rust workers and delivered **25.99× the lookup throughput** on one thread on 32,768 synthetic tokens and 32,768 queries. The lookup comparison includes Python building a dictionary and Rust borrowing a slice. It measures the public APIs. Tokenization, model execution and generation are outside the timers. Both arms retained the same 108,365 contexts and 121,820 coefficients; every queried candidate set matched; the maximum absolute weight difference after decimal output was below 2 × 10⁻⁷. Re-measured 2026-12-19 at the ver.0.03 pin on the same fixture (medians of seven rounds; the ver.0.02-era headline was 19.13× / 26.30×).

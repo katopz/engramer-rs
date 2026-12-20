@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="engramer-rs: Rust fit 19.98x faster, lookup 25.99x the throughput versus Python">
+<rect width="1600" height="900" fill="#191919"/>
+<text x="80" y="130" font-size="64" font-weight="700" fill="#efefef">Python suffix memory, ported to Rust</text>
+<text x="80" y="192" font-size="30" font-weight="600" fill="#ff894d">19.98× faster fit · 25.99× the lookup throughput</text>
+<text x="80" y="240" font-size="24" fill="#9c9c9c">engramer-rs · Engramer ver.0.03 ported · std-only default build, no Python runtime</text>
+<text x="80" y="314" font-size="27" font-weight="700" fill="#efefef">Fit<tspan font-size="20" font-weight="400" fill="#9c9c9c">   /   32,768 tokens</tspan></text>
+<text x="494" y="385" font-size="23" fill="#efefef" text-anchor="end">Engramer · Python</text>
+<path d="M510.0,358.0 H1064.0 Q1070.0,358.0 1070.0,364.0 V388.0 Q1070.0,394.0 1064.0,394.0 H510.0 Z" fill="#3776AB"/>
+<text x="1084" y="385" font-size="23" font-weight="600" fill="#efefef">65.48 ms</text>
+<text x="494" y="437" font-size="23" fill="#efefef" text-anchor="end">engramer-rs</text>
+<path d="M510.0,410.0 H532.0 Q538.0,410.0 538.0,416.0 V440.0 Q538.0,446.0 532.0,446.0 H510.0 Z" fill="#ff894d"/>
+<text x="552" y="437" font-size="23" font-weight="600" fill="#ff894d">3.28 ms  19.98×</text>
+<text x="80" y="524" font-size="27" font-weight="700" fill="#efefef">Lookup<tspan font-size="20" font-weight="400" fill="#9c9c9c">   /   32,768 queries</tspan></text>
+<text x="494" y="595" font-size="23" fill="#efefef" text-anchor="end">Engramer · Python</text>
+<path d="M510.0,568.0 H1064.0 Q1070.0,568.0 1070.0,574.0 V598.0 Q1070.0,604.0 1064.0,604.0 H510.0 Z" fill="#3776AB"/>
+<text x="1084" y="595" font-size="23" font-weight="600" fill="#efefef">33.24 ms</text>
+<text x="494" y="647" font-size="23" fill="#efefef" text-anchor="end">engramer-rs</text>
+<path d="M510.0,620.0 H525.5 Q531.5,620.0 531.5,626.0 V650.0 Q531.5,656.0 525.5,656.0 H510.0 Z" fill="#ff894d"/>
+<text x="546" y="647" font-size="23" font-weight="600" fill="#ff894d">1.28 ms  25.99×</text>
+<text x="80" y="716" font-size="24" font-weight="700" fill="#efefef">Parallel Turso scoring: 3.08× at 1,024 rows · 3.40× at 4,096 rows</text>
+<text x="80" y="748" font-size="21" fill="#9c9c9c">four CPU workers, same frozen snapshot, zero measured allocations in warmed scoring</text>
+<text x="80" y="778" font-size="24" font-weight="700" fill="#efefef">Parity: every queried candidate set matched · weights within 2e-07 of Python</text>
+<text x="80" y="810" font-size="21" fill="#9c9c9c">108,365 contexts, 121,820 coefficients retained · Apple M3 Max · medians of 7 rounds</text>
+<text x="80" y="860" font-size="22" fill="#9c9c9c">github.com/katopz/engramer-rs</text>
+</svg>
