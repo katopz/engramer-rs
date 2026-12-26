@@ -109,6 +109,7 @@ impl Memory {
         }
         let mut table = Table::with_capacity(n);
         let mut start = 0;
+        let mut seen = std::collections::HashSet::new();
         let width = config.max.checked_mul(4).ok_or("context width overflow")?;
         for (buf, end) in keys.data().chunks_exact(width).zip(ends) {
             let end = usize::try_from(end)?;
@@ -126,10 +127,11 @@ impl Memory {
                 return Err("invalid context".into());
             }
 
+            seen.clear();
             for i in start..end {
                 let id = u32::from_le_bytes(tokens.data()[4 * i..4 * i + 4].try_into()?);
                 let w = f32::from_le_bytes(weights.data()[4 * i..4 * i + 4].try_into()?);
-                if id >= config.vocab || !w.is_finite() {
+                if id >= config.vocab || !w.is_finite() || w == 0. || !seen.insert(id) {
                     return Err("invalid correction".into());
                 }
                 table.values.push((id, w));

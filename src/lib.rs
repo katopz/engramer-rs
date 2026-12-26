@@ -61,6 +61,15 @@ impl Config {
         }
         Ok(())
     }
+    /// Smaller penalties vanish against the frequencies they are added to.
+    /// Stored memories fitted before this floor existed still load.
+    fn validate_fit(self) -> Result<(), String> {
+        self.validate()?;
+        if self.l1 < 1e-12 {
+            return Err("penalty must be at least 1e-12 to fit".into());
+        }
+        Ok(())
+    }
 }
 pub struct Memory {
     config: Config,
@@ -119,7 +128,7 @@ pub struct Online {
 }
 impl Online {
     pub fn new(config: Config) -> Result<Self, String> {
-        config.validate()?;
+        config.validate_fit()?;
         Ok(Self {
             config,
             counts: Counts::new(),
@@ -149,7 +158,9 @@ impl Online {
     pub fn snapshot(&self) -> Result<Memory, String> {
         self.build(|_| Ok(None))
     }
-    /// Score each retained suffix in isolation with a frozen model.
+    /// Score each retained suffix in isolation with a frozen model. Return its
+    /// full output, including columns padded past the vocabulary, so their
+    /// probability is counted. Masked tokens may be `-inf`.
     pub fn with_reference(
         &self,
         mut score: impl FnMut(&[u32]) -> Result<Vec<f64>, String>,
@@ -254,7 +265,7 @@ impl Memory {
             l1,
             min_count,
         };
-        config.validate()?;
+        config.validate_fit()?;
         #[cfg(feature = "parallel-fit")]
         if (1..=3).contains(&(max - min))
             && docs
@@ -376,43 +387,81 @@ fn uniform_into(f: &[(u32, f64)], c: Config, out: &mut Row) {
         (w.abs() >= 1e-12).then_some((t, w as f32))
     }));
 }
+/// Solve p_i = clamp(a * reference_i, f_i - l1, f_i + l1) for observed targets,
+/// where the shift ln(a) makes the probabilities sum to one.
 fn residual(f: &[(u32, f64)], c: Config, mut z: Vec<f64>) -> Result<Row, String> {
-    if z.len() != c.vocab as usize || z.iter().any(|x| !x.is_finite()) {
+    let peak = z.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if z.len() < c.vocab as usize || z.iter().any(|x| x.is_nan()) || !peak.is_finite() {
         return Err("invalid reference".into());
     }
-    let peak = z.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    for x in &mut z {
-        *x -= peak;
+    let mut bounds = Vec::with_capacity(f.len());
+    for &(t, x) in f {
+        let b = std::mem::replace(&mut z[t as usize], f64::NEG_INFINITY) - peak;
+        if b.is_finite() {
+            bounds.push((t, b, (x - c.l1).max(0.), x + c.l1));
+        } else if x > c.l1 {
+            return Err("reference masks a required target".into());
+        }
     }
-    let mut hi = 40. - z.iter().copied().fold(0., f64::min);
-    let mut lo = -40. - (z.len() as f64).ln();
-    let bounds: Vec<_> = f
-        .iter()
-        .map(|&(t, x)| {
-            let b = std::mem::replace(&mut z[t as usize], f64::NEG_INFINITY);
-            (t, b, (x - c.l1).max(0.).ln(), (x + c.l1).ln())
-        })
-        .collect();
+    if bounds.is_empty() {
+        return Ok(Row::new());
+    }
     let outside = z.into_iter().fold(f64::NEG_INFINITY, |a, b| {
+        let b = b - peak;
         if b == f64::NEG_INFINITY {
             a
         } else {
             a.max(b) + (-(a - b).abs()).exp().ln_1p()
         }
     });
-    for _ in 0..64 {
-        let m = lo.midpoint(hi);
-        let mass = (outside + m).exp()
-            + bounds
-                .iter()
-                .map(|&(_, b, l, u)| (b + m).clamp(l, u).exp())
-                .sum::<f64>();
-        if mass < 1. { lo = m } else { hi = m }
-    }
-    let shift = lo.midpoint(hi);
-    let mut row = Vec::new();
+    let required: f64 = bounds.iter().map(|p| p.2).sum();
+    let reachable: f64 = bounds.iter().map(|p| p.3).sum();
+    // The smallest shift that holds every observed target at its upper bound.
+    let saturated = bounds
+        .iter()
+        .map(|p| p.3.ln() - p.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let shift = if outside == f64::NEG_INFINITY && bounds.len() == 1 {
+        // The only reachable token already holds all of the mass.
+        return if reachable < 1. - 1e-12 {
+            Err("reference support is infeasible".into())
+        } else {
+            Ok(Row::new())
+        };
+    } else if outside == f64::NEG_INFINITY && reachable <= 1. {
+        if reachable < 1. - 1e-12 {
+            return Err("reference support is infeasible".into());
+        }
+        saturated
+    } else {
+        // Bracket the shift by where the mass must fall below or exceed one.
+        // Unobserved logits enter only through their combined mass, so a
+        // masked column cannot widen the search.
+        let top = bounds.iter().map(|p| p.1).fold(outside, f64::max);
+        let free = (1. - required).max(1e-15) / (f.len() + 1) as f64;
+        let mut lo = (free.ln() - 4. - top).min(-40.);
+        let mut hi = 2. - outside;
+        if reachable > 1. {
+            hi = hi.min(saturated + 2.);
+        }
+        // Halve until adjacent floats. The full f64 range needs under 1100.
+        for _ in 0..1100 {
+            let m = lo.midpoint(hi);
+            if m <= lo || m >= hi {
+                break;
+            }
+            let mass = (outside + m).exp()
+                + bounds
+                    .iter()
+                    .map(|&(_, b, l, u)| (b + m).exp().clamp(l, u))
+                    .sum::<f64>();
+            if mass < 1. { lo = m } else { hi = m }
+        }
+        lo.midpoint(hi)
+    };
+    let mut row = Row::with_capacity(bounds.len());
     for (t, b, l, u) in bounds {
-        let w = (b + shift).clamp(l, u) - (b + shift);
+        let w = (b + shift).clamp(l.ln(), u.ln()) - (b + shift);
         if !(w as f32).is_finite() {
             return Err("reference range too large".into());
         }

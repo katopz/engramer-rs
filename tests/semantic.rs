@@ -750,6 +750,34 @@ fn balanced_threshold_keeps_tied_predictions_together() {
 }
 
 #[test]
+fn numbering_abbreviations_are_not_negation() {
+    static ENCODER: Encode = Encode;
+    let idx = SemanticIndex::fit(
+        &["badge color 42"],
+        &[Scope::default()],
+        &ENCODER,
+        SemanticFitOptions::default(),
+    )
+    .unwrap();
+    let negation = |text: &str| idx.candidates(&[text]).unwrap()[0].unwrap().1[12];
+    for text in [
+        "badge color No. 42",
+        "badge color No: 42",
+        "badge color Ｎｏ．42",
+    ] {
+        assert_eq!(negation(text), 0., "{text}");
+    }
+    for text in [
+        "badge color no 42",
+        "badge color 42, no.",
+        "not badge color No. 42",
+        "no badge color No. 42",
+    ] {
+        assert_eq!(negation(text), 1., "{text}");
+    }
+}
+
+#[test]
 fn negation_list_matches_upstream() {
     assert_eq!(NEGATION.len(), 17);
     assert!(NEGATION.contains(&"ではなく"));

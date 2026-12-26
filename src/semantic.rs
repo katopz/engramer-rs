@@ -174,6 +174,27 @@ fn contains<T: AsRef<str>>(text: &str, terms: &[T]) -> bool {
     !terms.is_empty() && terms.iter().any(|term| contains_term(text, term.as_ref()))
 }
 
+/// Whether the text negates. "No. 42" and "No: 42" number something, while an
+/// unpunctuated "no 42" is ambiguous and still counts. Takes the original
+/// text because routing removes the digits.
+fn negates(text: &str) -> bool {
+    let text = normalize(text);
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(pos) = rest.find("no") {
+        let (before, after) = (&rest[..pos], &rest[pos + 2..]);
+        kept.push_str(before);
+        let numbering = !kept.ends_with(|c: char| c.is_ascii_lowercase())
+            && after
+                .strip_prefix(['.', ':'])
+                .is_some_and(|tail| tail.trim_start().starts_with(|c: char| c.is_ascii_digit()));
+        kept.push_str(if numbering { "number" } else { "no" });
+        rest = after;
+    }
+    kept.push_str(rest);
+    contains(&kept, &NEGATION)
+}
+
 /// Conservative split for common contrasts. The complete input is still
 /// embedded.
 pub fn focus(text: &str) -> String {
@@ -942,7 +963,7 @@ impl<'e> SemanticIndex<'e> {
             None => raw.clone(),
         };
         let mut result = Vec::with_capacity(queries.len());
-        for (key, words) in &queries {
+        for (text, (key, words)) in texts.iter().zip(&queries) {
             let Some(rows) = self.buckets.get(key) else {
                 result.push(None);
                 continue;
@@ -1036,7 +1057,7 @@ impl<'e> SemanticIndex<'e> {
                     entity,
                     relation,
                     namespace,
-                    f64::from(contains(words, &NEGATION)),
+                    f64::from(negates(text)),
                     f64::from(has_negative),
                 ],
             )));
