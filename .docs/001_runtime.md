@@ -146,3 +146,20 @@ gave identical weight bits. The other 404 had at most six tokens, and their
 corrected probabilities agreed within 3e-7. When every token is observed
 and pinned at a bound, a constant can be added to all the weights without
 changing the probabilities.
+
+## Storage and guarded updates
+
+Commit `f6a1b6f` moves the pin to upstream `6676ecf`. All four
+[compatibility checks](../README.md#verify) pass against it.
+
+- The online database uses write-ahead logging. Before, a reader holding a
+  transaction open made the writer's commit fail with a busy error.
+- `save_ssd` refuses to replace a database, which used to destroy its counts.
+  This is a breaking change. No sibling repository calls it.
+- Creating or exporting refuses leftover SQLite sidecar files. Apple's SQLite
+  keeps an empty `-wal` file and a `-shm` file after closing.
+- The [guarded settings](../src/guarded.rs) work with every store. Upstream
+  puts them on its SQLite class. Its document-batched update needs no
+  counterpart here, since callers can loop over `docs.chunks(n)`.
+
+The [storage tests](../tests/live.rs) cover each case.

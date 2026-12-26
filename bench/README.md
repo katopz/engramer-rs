@@ -323,6 +323,10 @@ The default stays in memory. For a new persistent store with a RAM-resident
 index, prefer Turso. SQLite remains the lazy and Python-compatible option.
 Neither optional backend replaces the other's file format.
 
+The SQLite row predates write-ahead logging, so its update times no longer
+describe the current code. The preference for Turso rests on the 4,096 reads,
+which take 24.766 of SQLite's 25.675 ms.
+
 | Path | Initial update to ready | Six changed suffixes to ready | 4,096 reads | Small update + reads |
 | --- | ---: | ---: | ---: | ---: |
 | Online + snapshot | 0.982 ms | 0.337 ms | 0.158 ms | 0.492 ms |

@@ -13,18 +13,16 @@ checks (the pinned upstream source on `PYTHONPATH`, per [Verify](#verify)),
 update the port, and bump the pin in the same commit.
 
 - upstream-url: https://github.com/Summer110622/Engramer
-- upstream-pin: `dbb9cd1af74257a93d5482c61569f0541585cce2` (ver.0.03) — the
-  commit the port's measurements and exchange checks are verified against;
-  synced 2026-12-19 (ver.0.02 → ver.0.03 re-sync: scope-aware semantic
-  routing, identity-regularized projection, hard-negative mining, calibrated
-  semantic gates and guarded multi-token corrections ported with the same
-  observable behavior)
+- upstream-pin: `6676ecf4f3118e2a1b8e1afe4f8ded63fd833b2e` (still labelled
+  ver.0.03) — the commit the port and its exchange checks are verified against,
+  synced 2026-12-27. The published timings were measured against
+  `dbb9cd1af74257a93d5482c61569f0541585cce2`. Upstream's gradient-trained
+  prediction heads are [out of scope](BOUNDARY.md#does-not-own).
 - upstream-checked: `6676ecf4f3118e2a1b8e1afe4f8ded63fd833b2e` on 2026-12-27 —
-  **drift**. The fixes that affected this port are in: masked and padded
-  reference logits, the penalty floor for fitting, "No. 42" read as a
-  negation, and duplicate or zero corrections in a checkpoint. SQLite WAL
-  mode, guarded online updates and the prediction heads are not ported
-  ([issue 014](.issues/014_upstream_after_ver003.md)), so the pin stays.
+  no drift. Re-check with `git ls-remote https://github.com/Summer110622/Engramer HEAD`;
+  on drift, re-run the compatibility checks (the pinned upstream source on
+  `PYTHONPATH`, per [Verify](#verify)), port the new mechanisms, and bump the
+  pin in the same commit as the re-sync.
 - derived consumers: katgpt-rs Research 716 (the distillation) · riir-infer
   issues 1348/1349 (suffix census; bytegram, deferred) · riir-reflex bench 215
   (suffix-correction arm, closed negative) · the public riir.ai research card.
@@ -148,6 +146,7 @@ Keep documents separate and use the same vocabulary at fit and decode time. Each
 | `turso-refresh` feature | Reuse immutable shards across updates from one Turso writer. Includes `turso`. |
 | `turso` feature | Persist uniform counts in a separate Turso database and build a shared serving snapshot. Includes `parallel-apply`. |
 | `parallel-apply` feature | Apply corrections to disjoint score rows using Rayon with any in-memory snapshot. |
+| `Config::guarded`, `Processor::guarded`, `guarded::verify` | Conservative orders, counts and strength, and a filter that keeps only documents your checker approves. |
 | `disk` feature | Query static snapshots with `SsdMemory` or incrementally refit changed suffixes with `OnlineMemory`. Token-only writes omit the tokenizer hash. |
 | `lora` feature | Fit reduced-rank ridge factors from calibration matrices and compute intermediate hidden-state deltas. |
 
@@ -208,7 +207,8 @@ corrections retain wide offsets automatically.
 ## Runtime integration
 
 - Use `generation::Processor::suffix` at every decode step or bind accepted canonical prompts with `Processor::first`. The latter keys corrections by the full padded input so repeated and reordered beams keep their own routes. Rejected prompts and longer prefixes receive no update. Pass a flat score buffer to `apply_batch` or scatter `corrections` on the device with `strength()`. For multi-token answers, bind one memory-supported continuation path per accepted prompt with `Processor::continuation`: divergence, a missing step or the end of the path stops correction, and rebind after memory or route updates.
-- Enable `disk` for a persistent writer. Create a database once with `disk::OnlineMemory::create`, then reopen with `open`. Each `update` commits counts, fitted rows and metadata together. Use one writer and separate readers. Keep static exports in a separate directory because `save_ssd` replaces the database file.
+- Enable `disk` for a persistent writer. Create a database once with `disk::OnlineMemory::create`, then reopen with `open`. Each `update` commits counts, fitted rows and metadata together. Use one writer and separate readers on a local filesystem. The database uses SQLite's write-ahead log, so readers keep the last commit during an update. `open` migrates an older database, which needs its other connections closed. `save_ssd` refuses to replace an existing database. To export again, delete it with its `-wal` and `-shm` files or use a new directory.
+- For broad corpora or model-written text, start from `Config::guarded` and `Processor::guarded`, and pass new documents through `guarded::verify` with your own checker before `update`. These settings reduce interference. They do not check facts.
 - Enable `tensors` to exchange prompt indexes with `PromptIndex::{to_safetensors,from_safetensors}`, semantic indexes with `SemanticIndex::{to_safetensors,from_safetensors}` and `SemanticProjection::{to_safetensors_bytes,from_safetensors_bytes}`, and gates with `ConfidenceGate::{to_json,from_json}` plus the semantic-gate JSON. Supply the original tokenizer fingerprint and encoder identifier.
 - Enable `lora,tensors` to call `Factors::to_peft`. Write the returned bytes to `adapter_config.json` and `adapter_model.safetensors` in the same directory. The [PEFT example](examples/peft.rs) maps sparse columns back to the model vocabulary.
 

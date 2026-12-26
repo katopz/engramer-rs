@@ -6,7 +6,7 @@ The library owns sparse next-token corrections, exact suffix counts, residual fi
 
 ## Does not own
 
-The caller owns tokenization, embeddings, model execution, decoding, deployment and device transfers. Use trusted local database directories and one writer per live database. Keep static snapshots separate from live counts.
+The caller owns tokenization, embeddings, model execution, decoding, deployment, device transfers and any verification of new documents. Gradient-trained predictors are out of scope, including upstream's `LogisticHead` and `BytePredictor`: corrections here are solved in closed form and no consumer needs a trained head. Use trusted local database directories and one writer per live database. Keep static snapshots separate from live counts.
 
 ## May depend on
 
