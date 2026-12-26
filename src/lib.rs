@@ -472,6 +472,7 @@ fn residual(f: &[(u32, f64)], c: Config, mut z: Vec<f64>) -> Result<Row, String>
     Ok(row)
 }
 
+pub mod guarded;
 #[cfg(feature = "lora")]
 pub mod lora;
 pub mod routing;
