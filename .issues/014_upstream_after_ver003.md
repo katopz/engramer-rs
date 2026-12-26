@@ -1,6 +1,7 @@
 # Upstream changes after ver.0.03
 
-**Status:** OPEN. Unclaimed. The correctness fixes landed in `465440e`; the storage and new-feature changes below remain.
+**Status:** IN PROGRESS. The correctness fixes landed in `465440e`; the storage and new-feature changes below remain.
+**Claimed:** engramer-rs-74@m3, 1798310964, expires 2026-12-28T18:49:24Z
 
 Upstream moved from the pin `dbb9cd1` to `6676ecf` (checked 2026-12-27). What
 is already ported is in [the runtime record](../.docs/001_runtime.md#fixes-from-upstream-after-ver003).
