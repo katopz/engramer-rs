@@ -2,7 +2,7 @@
 
 ## Owns
 
-The library owns sparse next-token corrections, exact suffix counts, residual fitting, prompt routing, confidence calibration, generation hooks and adapter exchange. Static and incremental SQLite stores use the same row layout. Turso uses a separate rowid database and publishes immutable in-memory snapshots. Each reader owns its connection. Validate rows before applying changes.
+The library owns sparse next-token corrections, exact suffix counts, residual fitting, prompt routing, scoped semantic routing over caller-supplied embeddings, confidence calibration, generation hooks and adapter exchange. Static and incremental SQLite stores use the same row layout. Turso uses a separate rowid database and publishes immutable in-memory snapshots. Each reader owns its connection. Validate rows before applying changes.
 
 ## Does not own
 

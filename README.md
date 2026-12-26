@@ -19,11 +19,12 @@ update the port, and bump the pin in the same commit.
   routing, identity-regularized projection, hard-negative mining, calibrated
   semantic gates and guarded multi-token corrections ported with the same
   observable behavior)
-- upstream-checked: `dbb9cd1af74257a93d5482c61569f0541585cce2` on 2026-12-19 —
-  no drift. Re-check with `git ls-remote https://github.com/Summer110622/Engramer HEAD`;
-  on drift, re-run the compatibility checks (the pinned upstream source on
-  `PYTHONPATH`, per [Verify](#verify)), port the new mechanisms, and bump the
-  pin in the same commit as the re-sync.
+- upstream-checked: `6676ecf4f3118e2a1b8e1afe4f8ded63fd833b2e` on 2026-12-27 —
+  **drift**. The fixes that affected this port are in: masked and padded
+  reference logits, the penalty floor for fitting, "No. 42" read as a
+  negation, and duplicate or zero corrections in a checkpoint. SQLite WAL
+  mode, guarded online updates and the prediction heads are not ported
+  ([issue 014](.issues/014_upstream_after_ver003.md)), so the pin stays.
 - derived consumers: katgpt-rs Research 716 (the distillation) · riir-infer
   issues 1348/1349 (suffix census; bytegram, deferred) · riir-reflex bench 215
   (suffix-correction arm, closed negative) · the public riir.ai research card.

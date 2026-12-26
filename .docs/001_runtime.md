@@ -95,3 +95,54 @@ keeps compact offsets opt-in. Exact range tests cover 65,535, 65,536 and
 65,537 corrections. The counter uses typed slice references. The automatic
 dereference rewrite that miscounted boxed slices was corrected in
 riir-refine `266a8d37`.
+
+## Count floor
+
+Commit `dd598bb` adds `Memory::fit_with`, which takes a minimum transition
+count. The [per-suite example](../examples/fit_suite.rs) fits one
+exact-row table per order.
+
+## Upstream ver.0.03
+
+Commit `b5c1652` moves the port to upstream `dbb9cd1`. It adds the
+`semantic` module (scoped routing, hard-negative mining, a ridge
+projection and calibrated gates) and `Processor::continuation` for
+guarded multi-token answers. The caller supplies embeddings through
+`TextEncoder`. The module builds with default features. Saving indexes
+needs `tensors`. The [module header](../src/semantic.rs) lists the
+differences from upstream, including partial NFKC folding and
+safetensors bytes that differ from Python's.
+
+The [semantic](../tests/semantic.rs), [projection](../tests/projection.rs)
+and [continuation](../tests/continuation.rs) suites replay the upstream
+scenarios against Python goldens. The README records the
+[mechanism costs](../README.md#whats-new-in-the-ver003-port).
+
+## Generation at ver.0.03
+
+Commit `9be2e00` closes issue 013. [Python and piped Rust](../bench/generation.md)
+stay tied, at 91.36 and 92.58 ms for 12 tokens. On the
+[native host](../bench/native/README.md) Metal selection won four of seven
+rounds and again missed the selection gate. Both corrected paths recalled
+all 12 tokens in every round.
+
+## Fixes from upstream after ver.0.03
+
+Commit `465440e`, checked 2026-12-27 against upstream `6676ecf`. Five defects it fixed were
+also in this port. [Regression tests](../tests/upstream_fixes.rs) use
+weights derived from the KKT conditions.
+
+- The residual solver took its search range from the smallest logit, so a
+  column masked with `f32::MIN` gave wrong corrections. Unobserved columns
+  now count only through their combined mass, and `-inf` masks are accepted.
+- `Online::with_reference` accepts model outputs padded past the vocabulary
+  and counts the padded probability.
+- Fitting rejects penalties below 1e-12. Older stored memories still load.
+- "No. 42" and "No: 42" no longer set the negation feature.
+- Safetensors loading rejects duplicate and zero corrections.
+
+The old and new solvers were compared on 60,000 random references. 59,596
+gave identical weight bits. The other 404 had at most six tokens, and their
+corrected probabilities agreed within 3e-7. When every token is observed
+and pinned at a bound, a constant can be added to all the weights without
+changing the probabilities.
