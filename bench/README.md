@@ -323,20 +323,21 @@ The default stays in memory. For a new persistent store with a RAM-resident
 index, prefer Turso. SQLite remains the lazy and Python-compatible option.
 Neither optional backend replaces the other's file format.
 
-The SQLite row predates write-ahead logging, so its update times no longer
-describe the current code. The preference for Turso rests on the 4,096 reads,
-which take 24.766 of SQLite's 25.675 ms.
+With write-ahead logging, SQLite commits the small update faster than Turso
+in 12/12 rounds, 0.189 against 0.437 ms. Turso still wins the initial update
+and the 4,096 reads, which take 14.954 of SQLite's 15.122 ms. A store that is
+written often and rarely read may favor SQLite.
 
 | Path | Initial update to ready | Six changed suffixes to ready | 4,096 reads | Small update + reads |
 | --- | ---: | ---: | ---: | ---: |
-| Online + snapshot | 0.982 ms | 0.337 ms | 0.158 ms | 0.492 ms |
-| SQLite live | 69.505 ms | 0.772 ms | 24.766 ms | 25.675 ms |
-| Turso + refresh | 48.015 ms | 0.379 ms | 0.227 ms | 0.669 ms |
+| Online + snapshot | 1.015 ms | 0.346 ms | 0.161 ms | 0.564 ms |
+| SQLite live | 72.165 ms | 0.189 ms | 14.954 ms | 15.122 ms |
+| Turso + refresh | 51.915 ms | 0.437 ms | 0.357 ms | 0.774 ms |
 
 Each column reports a median. The last column sums the two measured
 intervals within each round before taking the median. Turso won that
 comparison against SQLite 12/12 times and against RAM 0/12 times.
-Standalone `Memory::fit` took 0.811 ms for the initial static index.
+Standalone `Memory::fit` took 0.871 ms for the initial static index.
 
 Three warmups precede 12 rounds with rotating arm order. Each starts with
 fresh stores. Setup, schema creation and cleanup are excluded. The initial
@@ -352,8 +353,11 @@ Queries split evenly between three-, two-, one-token matches and misses.
 Every stored suffix is checked after each write and all query results are
 compared outside the timed intervals. The benchmark excludes model decoding.
 
-Apple M3 Max, 16 cores, 31 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
-`PROVENANCE: power=AC Power load=4.33 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+Apple M3 Max, 16 cores, 64 GiB, measured 2026-12-27 at `483329a`. Desktop
+apps were open and the 15-minute load was still falling from 22.6. An
+immediate second run gave the same ordering and win counts, with medians
+within 5%. Small differences from older tables may be the machine.
+`PROVENANCE: power=AC Power load=5.85 swap=2211.56M canary=skipped powermode=2(high)`
 
 ## Short Turso suffixes
 

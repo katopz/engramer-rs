@@ -181,8 +181,9 @@ start with `--features turso-refresh`. Use `disk` for existing SQLite files,
 Python interoperability or lazy access to indexes larger than RAM.
 
 In the [live backend comparison](bench/README.md#live-backend-comparison),
-one small update and 4,096 lookups took 0.492 ms in RAM, 0.669 ms with
-Turso and 25.675 ms with SQLite. The Turso path serves reads from RAM.
+one small update and 4,096 lookups took 0.564 ms in RAM, 0.774 ms with
+Turso and 15.122 ms with SQLite. The Turso path serves reads from RAM.
+SQLite commits the small update itself faster, 0.189 against 0.437 ms.
 
 For short contexts, try `--features turso-short` with `refresh()`. The
 [held-out benchmark](bench/README.md#held-out-token-lookup) measured 4,096
