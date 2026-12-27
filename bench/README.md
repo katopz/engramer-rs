@@ -697,3 +697,69 @@ done
 
 Apple M3 Max, 16 cores, 33 of 64 GiB free, 2 GiB swap capacity, no heavy contenders.
 `PROVENANCE: power=AC Power load=4.19 swap=476.19M canary=skipped powermode=2(high) ane=ok`
+
+## Generalization: foils on unseen wording
+
+[Raw results](generalization.json) · [Harness](../examples/generalization.rs)
+
+Recall on one trained prompt cannot settle the paper's near-miss problem:
+a successful lookup can still be wrong when the same suffix appears in a
+different question. This cell measures the memory boundary on wording the
+memory was not fitted on. A deterministic fixture (seeded splitmix64) builds
+64 questions, each a discriminator, filler tokens and a four-token tail that
+decides one target token. The decisive 2-gram pairs are unique across
+questions. Every question contributes `K` copies of its main document plus
+one noise document whose second tail maps to the same target with singleton
+counts. Probes:
+
+- `recall_main` — the trained decisive windows (orders 2–5);
+- `recall_noise` — the singleton noise windows;
+- `transfer` — the trained decisive suffix behind novel filler tokens
+  (unseen wording, decisive suffix intact);
+- `foil_main` / `foil_noise` — a novel token followed by a trained tail
+  pair, with a different question's target as truth (any fire is a flip);
+- `novel` — all-novel probes, which must decline.
+
+| K | min_count | memory | recall_main | recall_noise | transfer | foil_main flip | foil_noise flip | novel decline |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | full | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| 1 | 2 | disc-only | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 |
+| 1 | 4 | empty | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 |
+| 1 | 5 | empty | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 |
+| 4 | 1 | full | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| 4 | 2 | main-only | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 |
+| 4 | 4 | main-only | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 |
+| 4 | 5 | disc-only | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 |
+
+Three findings. First, recall transfer is total: because lookup keys on the
+final suffix only, re-wording everything before the decisive tail changes
+nothing — transfer and recall sit at 1.000 in every cell that keeps the
+rows. The same locality is the failure mode: the foil probes share the
+decisive suffix with a different question and the memory fires the trained
+target every time (`foil_main` flip 1.000 wherever the row survives), so
+suffix-only memory cannot distinguish questions by suffix alone. Second, the
+`fit_with` count floor removes exactly the singleton-driven flips: at K=4,
+`min_count` 2 or 4 keeps `recall_main` and `transfer` at 1.000 while
+`foil_noise` flips fall from 1.000 to 0.000 — the floor trades the singleton
+foil surface away at no recall cost on repeated windows. It cannot touch
+repeated-window flips (`foil_main` stays 1.000), because those rows are the
+recall. Third, unseen sequences decline everywhere: `novel` decline is 1.000
+in all eight cells, and the "disc-only" rows show that a floor above a
+window class keeps only windows repeated enough to clear it (the
+question-identity windows count K+1 across the main and noise copies and
+survive floors 2 and 5 — they are never probed, so every probe family reads
+as declined).
+
+Weights of surviving rows are unchanged by the floor (normalized counts),
+so a consumer gating on `apply` strength keeps its margin: singleton rows
+carry a mean top weight of 9.181 (the uniform-row weight at l1 0.05 over
+512 tokens), identical for recall and foil fires at `min_count` 1 — the
+memory boundary alone does not separate a recalled correction from a
+flip-prone one; only the count floor does, and only below the floor.
+
+The fixture is synthetic with one target per question and unique decisive
+pairs; it cannot predict production suffix distributions. No timing claims
+are made. Run: `cargo run --release --example generalization [out.json]`.
+
+Apple M3 Max. Measured 2026-12-27, seed `0x5EED_0000_0000_0015`, commit
+24c2a31 claim.

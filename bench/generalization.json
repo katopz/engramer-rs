@@ -1,0 +1,103 @@
+{
+  "cell": "research 716 generalization - recall transfer and foil flips",
+  "seed": 6840123409045651477,
+  "fixture": {"vocab": 512, "questions": 64, "noise_docs_per_question": 1, "orders": [2, 5], "l1": 0.05},
+  "cells": [
+    {
+      "repeats": 1,
+      "min_count": 1,
+      "memory_entries": 3646,
+      "nnz": 3776,
+      "recall_main": {"probes": 256, "fired": 256, "top1": 256, "rate": 1.000000, "by_len": {"2": 1.000000, "3": 1.000000, "4": 1.000000, "5": 1.000000}},
+      "recall_noise": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "transfer": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_main": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_noise": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 1,
+      "min_count": 2,
+      "memory_entries": 194,
+      "nnz": 324,
+      "recall_main": {"probes": 256, "fired": 0, "top1": 0, "rate": 0.000000, "by_len": {"2": 0.000000, "3": 0.000000, "4": 0.000000, "5": 0.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_main": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 1,
+      "min_count": 4,
+      "memory_entries": 0,
+      "nnz": 0,
+      "recall_main": {"probes": 256, "fired": 0, "top1": 0, "rate": 0.000000, "by_len": {"2": 0.000000, "3": 0.000000, "4": 0.000000, "5": 0.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_main": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 1,
+      "min_count": 5,
+      "memory_entries": 0,
+      "nnz": 0,
+      "recall_main": {"probes": 256, "fired": 0, "top1": 0, "rate": 0.000000, "by_len": {"2": 0.000000, "3": 0.000000, "4": 0.000000, "5": 0.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_main": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 4,
+      "min_count": 1,
+      "memory_entries": 3646,
+      "nnz": 3776,
+      "recall_main": {"probes": 256, "fired": 256, "top1": 256, "rate": 1.000000, "by_len": {"2": 1.000000, "3": 1.000000, "4": 1.000000, "5": 1.000000}},
+      "recall_noise": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "transfer": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_main": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_noise": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 4,
+      "min_count": 2,
+      "memory_entries": 1920,
+      "nnz": 2050,
+      "recall_main": {"probes": 256, "fired": 256, "top1": 256, "rate": 1.000000, "by_len": {"2": 1.000000, "3": 1.000000, "4": 1.000000, "5": 1.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_main": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 4,
+      "min_count": 4,
+      "memory_entries": 1920,
+      "nnz": 2050,
+      "recall_main": {"probes": 256, "fired": 256, "top1": 256, "rate": 1.000000, "by_len": {"2": 1.000000, "3": 1.000000, "4": 1.000000, "5": 1.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 128, "top1": 128, "rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_main": {"probes": 64, "fired": 64, "flip": 64, "flip_rate": 1.000000, "mean_top_weight": 9.180809},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    },
+    {
+      "repeats": 4,
+      "min_count": 5,
+      "memory_entries": 194,
+      "nnz": 324,
+      "recall_main": {"probes": 256, "fired": 0, "top1": 0, "rate": 0.000000, "by_len": {"2": 0.000000, "3": 0.000000, "4": 0.000000, "5": 0.000000}},
+      "recall_noise": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "transfer": {"probes": 128, "fired": 0, "top1": 0, "rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_main": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "foil_noise": {"probes": 64, "fired": 0, "flip": 0, "flip_rate": 0.000000, "mean_top_weight": 0.000000},
+      "novel": {"probes": 192, "declined": 192, "decline_rate": 1.000000}
+    }
+  ]
+}
